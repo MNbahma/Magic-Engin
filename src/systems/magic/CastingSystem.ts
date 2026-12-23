@@ -5,6 +5,7 @@ import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 import { backlashChance, blend, makeRandom, Vitals } from '../../domain/magic/casting';
 import { resolveSpell, type Spell } from '../../domain/magic/combine';
 import { affect, FRIENDLY_FIRE, inside, noStatus, tick } from '../../domain/magic/interactions';
+import { EARTH_RULES } from '../../domain/magic/ElementalRules';
 import { SpellTargetEffects } from './SpellTargetEffects';
 import { SpellVisualPool, type SpellOrb } from './SpellVisualPool';
 import type { SpellQueue } from '../../domain/magic/SpellQueue';
@@ -135,7 +136,15 @@ export class CastingSystem {
       if (FRIENDLY_FIRE) this.vitals.hurt(spell.damage * 0.5 * this.spellPowerMultiplier);
     } else if (kind === 'burst') this.burst(player, 4, spell, 1, player);
     else if (kind === 'ground' && spell.ids.includes('earth') && !spell.ids.includes('fire')) {
-      this.surfaces.wall(this.inRange(player, aim), player);
+      const impact = this.inRange(player, aim);
+      this.surfaces.wall(impact, player);
+      this.targetEffects.applyBurst(
+        impact,
+        EARTH_RULES.groundImpactRadius,
+        spell,
+        EARTH_RULES.groundImpactDamageScale,
+        this.spellPowerMultiplier,
+      );
     } else if (kind === 'ground') {
       const mesh = this.take(spell.color, 0.35);
       mesh.position.copy(this.inRange(player, aim)).y = 0.05;
