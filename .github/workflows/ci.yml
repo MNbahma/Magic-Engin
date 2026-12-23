@@ -17,6 +17,13 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      - name: Export generated package lock
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-package-lock
+          path: package-lock.json
+          if-no-files-found: error
+          retention-days: 1
       - run: npm audit --audit-level=high
       - run: npm test
       - run: npm run typecheck
