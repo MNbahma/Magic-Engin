@@ -3,7 +3,7 @@ import { StatusEffectLedger } from '../../domain/combat/StatusEffectLedger';
 import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
-import { createWaterKnockback } from '../../domain/magic/ElementalRules';
+import { createWaterKnockback, EARTH_RULES, LIGHTNING_RULES } from '../../domain/magic/ElementalRules';
 import type { Surfaces } from './Surfaces';
 
 export interface TargetSpellEffect {
@@ -23,6 +23,8 @@ export class SpellTargetEffects {
 
   applyChannel(origin: Point, direction: Point, length: number, shape: 'beam' | 'cone',
     spell: TargetSpellEffect, power: number, dt: number) {
+    const touchedTargets: CombatTarget[] = [];
+    const directDamage = spell.damage * power * 1.2 * dt;
     for (const target of this.targets) {
       const dx = target.x - origin.x;
       const dz = target.z - origin.z;
@@ -33,17 +35,23 @@ export class SpellTargetEffects {
         ? projection >= 0 && projection <= length + 0.65 && lateral <= 0.9
         : projection >= 0 && projection <= length + 0.65 && (distance < 1e-8 || projection / distance > 0.83);
       if (!touched) continue;
-      this.applySpellDamage(target, spell.damage * power * 1.2 * dt, spell.ids);
+      touchedTargets.push(target);
+      this.applySpellDamage(target, directDamage, spell.ids);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, origin, power);
     }
+    this.applyLightningChain(touchedTargets, origin, directDamage, spell.ids);
   }
 
   applyBurst(at: Point, radius: number, spell: TargetSpellEffect, scale: number, power: number) {
+    const touchedTargets: CombatTarget[] = [];
+    const directDamage = spell.damage * power * scale;
     for (const target of this.targets) {
       if (Math.hypot(target.x - at.x, target.z - at.z) > radius + 0.5) continue;
-      this.applySpellDamage(target, spell.damage * power * scale, spell.ids);
+      touchedTargets.push(target);
+      this.applySpellDamage(target, directDamage, spell.ids);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, at, power * scale);
     }
+    this.applyLightningChain(touchedTargets, at, directDamage, spell.ids);
   }
 
   applyConduct(pool: Surface, spell: TargetSpellEffect, scale: number, power: number) {
@@ -78,6 +86,7 @@ export class SpellTargetEffects {
       if (burn && this.canAffect(target)) this.damage(target, burn);
       const { frozen, burning, wet } = target.status;
       target.body.material.color.set(frozen > 0 ? 0xbfeaff : burning > 0 ? 0xff6a2b :
+        target.stun > 0 ? 0xffe36b : target.root > 0 ? 0xb18a5a :
         wet > 0 ? 0x4d7fc4 : target.color);
       if (target.hp <= 0) this.burnSpreadTimers.delete(target.id);
     }
@@ -161,10 +170,57 @@ export class SpellTargetEffects {
     target.knockback = impulse;
   }
 
+  /**
+   * A lightning cast jumps from its nearest directly hit enemy to up to two
+   * additional hostile enemies. Directly hit targets are excluded from the arc,
+   * and each hop can hit a target only once per simulation pulse.
+   */
+  private applyLightningChain(
+    touchedTargets: readonly CombatTarget[],
+    origin: Point,
+    directDamage: number,
+    ids: readonly string[],
+  ) {
+    if (!ids.includes('lightning') || directDamage <= 0 || !Number.isFinite(directDamage)) return;
+    const visited = new Set(touchedTargets.map((target) => target.id));
+    const seeds = touchedTargets
+      .filter((target) => target.faction === 'enemy' && target.hp > 0)
+      .sort((a, b) => {
+        const da = (a.x - origin.x) ** 2 + (a.z - origin.z) ** 2;
+        const db = (b.x - origin.x) ** 2 + (b.z - origin.z) ** 2;
+        return da - db || a.id - b.id;
+      });
+    let current = seeds[0];
+    if (!current) return;
+
+    for (let hop = 0; hop < LIGHTNING_RULES.maximumJumps; hop++) {
+      let nearest: CombatTarget | null = null;
+      let nearestSquared = LIGHTNING_RULES.chainRange * LIGHTNING_RULES.chainRange;
+      for (const candidate of this.targets) {
+        if (visited.has(candidate.id) || candidate.faction !== 'enemy' || candidate.hp <= 0) continue;
+        const dx = candidate.x - current.x;
+        const dz = candidate.z - current.z;
+        const squared = dx * dx + dz * dz;
+        if (squared < nearestSquared || (squared === nearestSquared && nearest && candidate.id < nearest.id)) {
+          nearest = candidate;
+          nearestSquared = squared;
+        }
+      }
+      if (!nearest) break;
+      visited.add(nearest.id);
+      const hopDamage = directDamage * Math.pow(LIGHTNING_RULES.damageFalloff, hop + 1);
+      this.applySpellDamage(nearest, hopDamage, ['lightning']);
+      current = nearest;
+    }
+  }
+
   private applySpellDamage(target: CombatTarget, amount: number, ids: readonly string[]) {
     if (!this.canAffect(target)) return;
     const modified = amount * affect(target.status, ids) * strike(target, ids);
     this.damage(target, modified);
+    if (target.faction === 'enemy' && target.hp > 0 && modified > 0 && ids.includes('earth')) {
+      target.root = Math.max(target.root, EARTH_RULES.staggerSeconds);
+    }
     if (target.faction === 'enemy' && target.hp > 0 && modified > 0 && ids.includes('blood')) {
       this.timedStatuses.applyBleeding(target.id);
     }
