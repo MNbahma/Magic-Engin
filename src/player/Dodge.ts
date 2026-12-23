@@ -10,15 +10,23 @@ export class Dodge {
   get progress() { return 1 - this.left / DURATION; }
 
   start(x: number, z: number) {
-    if (this.wait > 0) return false;
-    this.direction = { x, z };
+    const length = Math.hypot(x, z);
+    if (this.wait > 0 || !Number.isFinite(length) || length < 1e-8) return false;
+    this.direction = { x: x / length, z: z / length };
     this.left = DURATION;
     this.wait = COOLDOWN;
     return true;
   }
 
   update(dt: number) {
+    if (!Number.isFinite(dt) || dt <= 0) return;
     this.left = Math.max(0, this.left - dt);
     this.wait = Math.max(0, this.wait - dt);
+  }
+
+  reset() {
+    this.left = 0;
+    this.wait = 0;
+    this.direction = { x: 0, z: 0 };
   }
 }

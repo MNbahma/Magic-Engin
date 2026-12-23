@@ -26,3 +26,15 @@ test('backlash, seeded random and colour mixing', () => {
   assert.equal(makeRandom(7)(), makeRandom(7)());
   assert.equal(blend(['#000000', '#ffffff']), 0x808080);
 });
+
+test('resource APIs ignore invalid and negative amounts', () => {
+  const v = new Vitals();
+  assert.equal(v.spend(-5), false);
+  assert.equal(v.spend(Number.NaN), false);
+  assert.equal(v.mana, 100);
+  v.hurt(-20);
+  v.heal(-20);
+  v.update(Number.POSITIVE_INFINITY, false);
+  assert.equal(v.health, 100);
+  assert.equal(v.mana, 100);
+});

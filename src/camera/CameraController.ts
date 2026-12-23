@@ -20,9 +20,10 @@ export class CameraController {
   }
 
   /** Writes the ground point under the cursor into out. */
-  aim(pointer: { x: number; y: number }, out: THREE.Vector3) {
+  aim(pointer: { x: number; y: number }, out: THREE.Vector3): boolean {
+    if (!Number.isFinite(pointer.x) || !Number.isFinite(pointer.y)) return false;
     this.ray.setFromCamera(this.ndc.set(pointer.x, pointer.y), this.camera);
-    this.ray.ray.intersectPlane(this.ground, out);
+    return this.ray.ray.intersectPlane(this.ground, out) !== null;
   }
 
   /** Follows the player and leads up to 3 units toward the cursor. */

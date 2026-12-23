@@ -64,7 +64,7 @@ export class Game {
     this.last = time;
     this.pending += dt;
     this.camera.zoomBy(this.input.takeWheel());
-    this.camera.aim(this.input.pointer, this.aim);
+    if (!this.camera.aim(this.input.pointer, this.aim)) this.aim.copy(this.player.model.position);
     while (this.pending >= STEP) {
       this.player.update(STEP, this.camera.yaw, this.aim);
       const wave = this.enemies.update(STEP, this.player.model.position, (amount) => {

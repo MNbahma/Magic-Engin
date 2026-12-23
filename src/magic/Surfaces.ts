@@ -37,13 +37,20 @@ export class Surfaces {
       touched = true;
       const result = reactSurface(pool, ids);
       if (result === 'conduct') conducting.push(pool);
-      if (result === 'remove') this.group.remove(...this.pools.splice(i, 1).map((p) => p.mesh));
+      if (result === 'remove') this.removePool(i);
     }
     if (!touched && ids.includes('water')) {
       const pool = this.add(at.x, at.z, Math.max(1.2, radius * 0.8), 12);
       if (ids.includes('ice')) pool.kind = 'ice';
     }
     return conducting;
+  }
+
+  private removePool(index: number) {
+    const [pool] = this.pools.splice(index, 1);
+    if (!pool) return;
+    this.group.remove(pool.mesh);
+    pool.mesh.material.dispose();
   }
 
   wetAt(x: number, z: number) {
@@ -68,7 +75,7 @@ export class Surfaces {
       const pool = this.pools[i];
       pool.life -= dt;
       pool.mesh.material.color.set(pool.kind === 'water' ? 0x2f6fd6 : 0xd6f4ff);
-      if (pool.life <= 0) this.group.remove(...this.pools.splice(i, 1).map((p) => p.mesh));
+      if (pool.life <= 0) this.removePool(i);
     }
     for (let i = this.walls.length - 1; i >= 0; i--) {
       const wall = this.walls[i];

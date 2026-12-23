@@ -3,6 +3,7 @@ import { makeRandom } from '../magic/casting';
 import { noStatus, type Status } from '../magic/interactions';
 import type { PhysicsSystem } from '../physics/PhysicsSystem';
 import { STATS, think, type Brain, type Kind, type Reactor } from './enemyAI';
+import { distanceSquaredPointToSegment2D } from '../math/geometry';
 
 /** Anything a spell can hit: training dummies and enemies. */
 export type Target = Reactor & {
@@ -71,10 +72,18 @@ export class EnemySystem {
     }
     for (let i = this.bolts.length - 1; i >= 0; i--) {
       const b = this.bolts[i];
-      const wall = this.physics.raycast(b.mesh.position, b.dir, 11 * dt, b.from);
-      b.mesh.position.addScaledVector(b.dir, 11 * dt);
+      const start = b.mesh.position.clone();
+      const stepDistance = Math.min(11 * dt, Math.max(0, b.life * 11));
+      const wall = this.physics.raycast(start, b.dir, stepDistance, b.from);
+      const travelled = wall === null ? stepDistance : Math.min(stepDistance, wall);
+      const end = start.clone().addScaledVector(b.dir, travelled);
+      b.mesh.position.copy(end);
       b.life -= dt;
-      const hit = Math.hypot(player.x - b.mesh.position.x, player.z - b.mesh.position.z) < 0.7;
+      const hit = distanceSquaredPointToSegment2D(
+        { x: player.x, z: player.z },
+        { x: start.x, z: start.z },
+        { x: end.x, z: end.z },
+      ) <= 0.7 * 0.7;
       if (hit) hurt(b.damage);
       if (!hit && wall === null && b.life > 0) continue;
       this.group.remove(b.mesh);

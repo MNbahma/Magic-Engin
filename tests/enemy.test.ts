@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { strike, think, type Brain } from '../src/enemies/enemyAI';
+import { distanceSquaredPointToSegment2D } from '../src/math/geometry';
 
 test('melee chases, winds up, attacks once, then recovers', () => {
   const brain: Brain = { state: 'idle', timer: 0 };
@@ -20,4 +21,13 @@ test('ranged backs away and elements affect bodies', () => {
   body.stun = 0;
   strike(body, ['lightning']);
   assert.equal(body.stun, 0);
+});
+
+test('swept projectile collision detects crossings and respects misses', () => {
+  assert.equal(distanceSquaredPointToSegment2D(
+    { x: 5, z: 0 }, { x: 0, z: 0 }, { x: 10, z: 0 }), 0);
+  assert.equal(distanceSquaredPointToSegment2D(
+    { x: 5, z: 2 }, { x: 0, z: 0 }, { x: 10, z: 0 }), 4);
+  assert.equal(distanceSquaredPointToSegment2D(
+    { x: 2, z: 0 }, { x: 0, z: 0 }, { x: 0, z: 0 }), 4);
 });

@@ -27,6 +27,11 @@ export class PlayerController {
     this.character.teleport({ x: 0, y: 1, z: 0 });
     this.previous.set(0, 1, 0);
     this.velocity = { x: 0, z: 0 };
+    this.fall = 0;
+    this.dodge.reset();
+    this.hitTime = 0;
+    this.castTime = 0;
+    this.facing = Math.PI / 4;
   }
 
   get collider() { return this.character.collider; }

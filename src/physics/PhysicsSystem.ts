@@ -42,9 +42,15 @@ export class PhysicsSystem {
 
   /** Distance to the first collider along a unit direction, or null. */
   raycast(from: Vec, dir: Vec, max: number, exclude: unknown): number | null {
-    const hit = this.world.castRay(new RAPIER.Ray(from, dir), max, true, undefined, undefined, exclude as never) as unknown as
+    if (!Number.isFinite(max) || max <= 0 ||
+        ![from.x, from.y, from.z, dir.x, dir.y, dir.z].every(Number.isFinite)) return null;
+    const length = Math.hypot(dir.x, dir.y, dir.z);
+    if (length <= 1e-8) return null;
+    const unit = { x: dir.x / length, y: dir.y / length, z: dir.z / length };
+    const hit = this.world.castRay(new RAPIER.Ray(from, unit), max, true, undefined, undefined, exclude as never) as unknown as
       { timeOfImpact?: number; toi?: number } | null;
-    return hit ? hit.timeOfImpact ?? hit.toi ?? null : null;
+    const distance = hit ? hit.timeOfImpact ?? hit.toi ?? null : null;
+    return distance !== null && Number.isFinite(distance) ? distance : null;
   }
 
   /** Adds a turned box and returns a function that removes it. */

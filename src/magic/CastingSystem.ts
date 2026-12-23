@@ -144,14 +144,20 @@ export class CastingSystem {
     shape.position.copy(player).y += 1.2;
     shape.rotation.y = Math.atan2(dir.x, dir.z);
     shape.material.color.set(spell.color);
-    const length = this.beam.visible ? this.physics.raycast(shape.position, dir, 14, this.self) ?? 14 : 5;
+    const maxLength = this.beam.visible ? 14 : 5;
+    const obstruction = this.physics.raycast(shape.position, dir, maxLength, this.self);
+    const length = Math.min(maxLength, obstruction ?? maxLength);
     if (this.beam.visible) this.beam.scale.z = length;
+    else this.cone.scale.z = length / 5;
     const end = shape.position.clone().addScaledVector(dir, length);
     for (const d of this.dummies) {
-      const dx = d.x - player.x, dz = d.z - player.z, distance = Math.hypot(dx, dz);
+      const dx = d.x - shape.position.x, dz = d.z - shape.position.z;
+      const distance = Math.hypot(dx, dz);
+      const projection = dx * dir.x + dz * dir.z;
+      const lateral = Math.abs(dx * dir.z - dz * dir.x);
       const touched = this.beam.visible
-        ? Math.hypot(d.x - end.x, d.z - end.z) < 0.9
-        : distance < 5.5 && (dx * dir.x + dz * dir.z) / distance > 0.83;
+        ? projection >= 0 && projection <= length + 0.65 && lateral <= 0.9
+        : projection >= 0 && projection <= length + 0.65 && (distance < 1e-8 || projection / distance > 0.83);
       if (touched) this.damage(d, (spell.damage - spell.heal) * 1.2 * dt * affect(d.status, spell.ids) * strike(d, spell.ids));
     }
     this.conduct(this.beam.visible ? end : shape.position.clone().addScaledVector(dir, 3), 0.8, spell, dt, player);
@@ -196,7 +202,8 @@ export class CastingSystem {
 
   /** Negative amounts heal. A defeated dummy stands up again. */
   private damage(dummy: Target, amount: number) {
-    dummy.hp = Math.min(dummy.max, dummy.hp - amount);
+    if (!Number.isFinite(amount)) return;
+    dummy.hp = Math.min(dummy.max, Math.max(0, dummy.hp - amount));
     if (dummy.hp <= 0 && dummy.dummy) dummy.hp = dummy.max;
     dummy.bar.scale.x = Math.max(0.02, dummy.hp / dummy.max);
   }
