@@ -59,7 +59,7 @@ export class ProgressionSystem {
   }
 
   offerForWave(wave: number): readonly Upgrade[] {
-    if (!Number.isFinite(wave) || wave < 1) return [];
+    if (!Number.isInteger(wave) || wave < 1) return [];
     const level = Math.floor(wave);
 
     // Repeated calls while the same draft is open return the same choices.
