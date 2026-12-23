@@ -30,7 +30,7 @@ export class EnemySystem {
   private boltLook = new THREE.MeshBasicMaterial({ color: 0xb6ff4a });
   private random = makeRandom(11);
   private wave = 0;
-  private wait = WAVE_CONFIG.intermissionSeconds;
+  private wait: number = WAVE_CONFIG.intermissionSeconds;
   private waveActive = false;
   private nextId = 1;
   totalDefeated = 0;
