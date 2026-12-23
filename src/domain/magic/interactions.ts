@@ -16,6 +16,7 @@ export const FIRE_RULES = {
 
 export const WATER_RULES = {
   wetDurationSeconds: 4,
+  surfaceContactRefreshSeconds: 0.2,
   poolDurationSeconds: 12,
   poolGrowthSeconds: 0.45,
   poolInitialRadiusRatio: 0.58,
@@ -29,6 +30,18 @@ export const noStatus = () => ({ wet: 0, burning: 0, frozen: 0 });
 export type Status = ReturnType<typeof noStatus>;
 export interface Surface { x: number; z: number; radius: number; kind: 'water' | 'ice'; life: number }
 export const inside = (s: Surface, x: number, z: number) => Math.hypot(s.x - x, s.z - z) <= s.radius;
+
+/** Applies environmental fire/water contact with water taking priority. */
+export function refreshSurfaceContact(state: Status, contact: { water: boolean; fire: boolean }) {
+  if (contact.water) {
+    state.wet = Math.max(state.wet, WATER_RULES.surfaceContactRefreshSeconds);
+    state.burning = 0;
+    return;
+  }
+  if (contact.fire && state.wet <= 0) {
+    state.burning = Math.max(state.burning, FIRE_RULES.surfaceContactRefreshSeconds);
+  }
+}
 
 /** Water wins over fire in a combined cast. Fire meeting a wet target consumes Wet and deals half direct damage. */
 export function affect(state: Status, ids: readonly string[]) {
