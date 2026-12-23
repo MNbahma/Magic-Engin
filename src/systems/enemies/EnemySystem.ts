@@ -4,6 +4,7 @@ import { noStatus } from '../../domain/magic/interactions';
 import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 import { WAVE_CONFIG } from '../../core/GameConfig';
 import { statsForWave, think, type Brain, type EnemyStats, type Kind } from '../../domain/enemies/enemyAI';
+import { coordinateSquad } from '../../domain/enemies/EnemySquadTactics';
 import { createWaveComposition } from '../../domain/enemies/WaveDirector';
 import { WaveCycle } from '../../domain/enemies/WaveCycle';
 import { EnemyProjectileSystem } from './EnemyProjectileSystem';
@@ -55,6 +56,18 @@ export class EnemySystem {
       }
     }
 
+    const squadOrders = coordinateSquad(this.list
+      .filter((enemy) => enemy.hp > 0 && enemy.brain.state !== 'dead')
+      .map((enemy) => {
+        const current = enemy.walker.position();
+        return {
+          id: enemy.id,
+          kind: enemy.kind,
+          state: enemy.brain.state,
+          distance: Math.hypot(player.x - current.x, player.z - current.z),
+        };
+      }));
+
     for (let i = this.list.length - 1; i >= 0; i--) {
       const enemy = this.list[i], stats = enemy.stats;
       if (enemy.hp <= 0) {
@@ -90,7 +103,10 @@ export class EnemySystem {
         hasLineOfSight = obstruction === null || obstruction >= distance - 0.8;
       }
 
-      const action = think(enemy.brain, enemy.kind, distance, dt, stats, { hasLineOfSight });
+      const action = think(enemy.brain, enemy.kind, distance, dt, stats, {
+        hasLineOfSight,
+        canAttack: squadOrders.get(enemy.id)?.canAttack ?? true,
+      });
       const canMove = enemy.status.frozen <= 0 && enemy.stun <= 0 && enemy.root <= 0;
       let speed = canMove ? action.move * stats.speed : 0;
       let strafeSpeed = canMove ? action.strafe * stats.speed * 0.65 : 0;
