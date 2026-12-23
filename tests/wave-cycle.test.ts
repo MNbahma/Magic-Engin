@@ -24,6 +24,7 @@ test('an active wave cannot start twice or complete while enemies remain', () =>
   assert.equal(cycle.startNextWave(), 1);
   assert.equal(cycle.startNextWave(), 0);
   assert.equal(cycle.completeWave(1), 0);
+  assert.equal(cycle.completeWave(-1), 0);
   assert.equal(cycle.phase, 'active');
 });
 
