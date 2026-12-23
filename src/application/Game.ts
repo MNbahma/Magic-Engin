@@ -38,7 +38,7 @@ export class Game {
   private settings = new SettingsStore();
   private saves = new SaveSystem();
   private performance = new PerformanceMonitor();
-  private progression = new ProgressionSystem();
+  private progression: ProgressionSystem;
   private pendingRewards: readonly Upgrade[] = [];
   private started = false;
   private disposed = false;
@@ -48,6 +48,7 @@ export class Game {
   }
 
   private constructor(root: HTMLElement, private physics: PhysicsSystem) {
+    this.progression = new ProgressionSystem(this.createRunSeed());
     setFriendlyFire(this.settings.value.friendlyFire);
     this.view = new SceneManager(root, physics, this.settings.value.maxPixelRatio, this.settings.value.quality);
     this.player = new PlayerController(physics, this.input);
@@ -81,6 +82,17 @@ export class Game {
     this.events.on('waveCompleted', ({ wave }) => this.casting.say(`موج ${wave} پاک‌سازی شد`));
     this.resize();
     addEventListener('resize', this.resizeHandler);
+  }
+
+  private createRunSeed() {
+    try {
+      const values = new Uint32Array(1);
+      globalThis.crypto.getRandomValues(values);
+      if (values[0] !== 0) return values[0];
+    } catch {
+      // Fall back for restricted browser contexts.
+    }
+    return ((Date.now() ^ Math.floor(Math.random() * 0xffff_ffff)) >>> 0) || 1;
   }
 
   private resizeHandler = () => this.resize();
@@ -138,12 +150,14 @@ export class Game {
   }
 
   private chooseReward(index: number) {
+    if (this.state.phase !== 'reward') return;
     const upgrade = this.pendingRewards[index];
     if (!upgrade || !this.progression.choose(upgrade.id)) return;
+
+    // Consume the draft before changing phase so a second input cannot apply it twice.
+    this.pendingRewards = [];
     this.applyProgression();
     this.events.emit('rewardChosen', { id: upgrade.id });
-    this.saves.unlock(upgrade.id);
-    this.pendingRewards = [];
     this.changePhase('playing');
     this.casting.say(`ارتقا دریافت شد: ${upgrade.title}`);
   }
@@ -174,7 +188,7 @@ export class Game {
           this.events.emit('rewardOffered', {
             wave: result.completed, choices: this.pendingRewards.map((upgrade) => upgrade.id),
           });
-          this.hud.showRewardChoices(this.pendingRewards);
+          this.hud.showRewardChoices(this.pendingRewards, (index) => this.chooseReward(index));
         }
       }
     }
@@ -199,7 +213,7 @@ export class Game {
     if (this.state.phase !== 'game-over') return;
     this.state.reset();
     this.pendingRewards = [];
-    this.progression.reset();
+    this.progression.reset(this.createRunSeed());
     this.enemies.reset();
     this.casting.resetRun();
     this.player.respawn();
