@@ -6,6 +6,7 @@ import type { CombatTarget } from '../src/systems/combat/CombatTarget';
 function makeTarget(x = 0, z = 0, hp = 50): CombatTarget {
   return {
     id: 1,
+    faction: 'enemy',
     x,
     z,
     hp,
@@ -74,4 +75,12 @@ test('channel applies damage independently of the healing component', () => {
   );
 
   assert.equal(target.hp, 38);
+});
+
+test('blood spells apply one timed bleeding layer to hostile targets', () => {
+  const target = makeTarget();
+  const effects = new SpellTargetEffects([target]);
+  effects.applyBurst({ x: 0, z: 0 }, 2, { damage: 10, heal: 0, ids: ['blood'] }, 1, 1);
+  assert.equal(effects.getBleedingStacks(target.id), 1);
+  assert.equal(target.hp, 40);
 });

@@ -45,7 +45,7 @@ export class CastingSystem {
     body.castShadow = true;
     bar.position.y = 1.3;
     body.add(bar);
-    return { id: -(index + 1), x, z, hp: 200, body, bar, status: noStatus(), max: 200, dummy: true,
+    return { id: -(index + 1), faction: 'neutral' as const, x, z, hp: 200, body, bar, status: noStatus(), max: 200, dummy: true,
       color: 0xc79a5b, resist: {}, stun: 0, root: 0, push: 0, calm: 0 };
   });
   onSpellCast: (spell: Spell) => void = () => {};
