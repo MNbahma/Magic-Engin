@@ -158,7 +158,7 @@ export class EnemySystem {
         moveZ = knockback.z * knockback.speed;
       }
 
-      if (speed > 0) {
+      if (speed > 0 && !knockback) {
         const detour = this.findObstacleDetour(enemy, position, direction, distance);
         moveX += detour.x * stats.speed;
         moveZ += detour.z * stats.speed;
