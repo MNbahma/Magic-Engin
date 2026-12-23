@@ -1,8 +1,22 @@
-/** Enemy rules without rendering. Numbers are provisional. */
+/** Enemy decision rules without rendering or physics dependencies. */
 export type Kind = 'melee' | 'ranged' | 'heavy';
 export type State = 'idle' | 'chase' | 'windup' | 'recover' | 'dead';
-export interface Brain { state: State; timer: number }
-export interface Reactor { resist: Record<string, number>; stun: number; root: number; push: number; calm: number }
+
+export interface Brain {
+  state: State;
+  timer: number;
+  /** Stable per-enemy orbit sign prevents every enemy choosing the same side. */
+  orbitDirection?: -1 | 1;
+}
+
+export interface Reactor {
+  resist: Record<string, number>;
+  stun: number;
+  root: number;
+  push: number;
+  calm: number;
+}
+
 export interface EnemyStats {
   hp: number;
   speed: number;
@@ -13,6 +27,19 @@ export interface EnemyStats {
   scale: number;
   color: number;
   resist: Record<string, number>;
+}
+
+export interface ThinkContext {
+  /** Undefined means not checked this tick. Ranged enemies only begin/finish shots with line of sight. */
+  hasLineOfSight?: boolean;
+}
+
+export interface ThinkAction {
+  /** Forward/backward movement along the player axis. */
+  move: number;
+  /** Lateral movement around the player axis. */
+  strafe: number;
+  attack: boolean;
 }
 
 export const STATS: Record<Kind, EnemyStats> = {
@@ -43,30 +70,103 @@ export function statsForWave(kind: Kind, wave: number): EnemyStats {
   };
 }
 
-/** Advances the state machine: move is 1 toward the player, -1 away. */
+/**
+ * Advances role-specific combat decisions.
+ * Melee enemies approach from alternating angles; ranged enemies hold distance and strafe;
+ * heavy enemies commit to slow, clearly telegraphed attacks.
+ */
 export function think(
   brain: Brain,
   kind: Kind,
   distance: number,
   dt: number,
   stats: EnemyStats = STATS[kind],
-) {
-  const s = stats;
-  let move = 0, attack = false;
-  if (brain.state === 'idle' && distance < 40) brain.state = 'chase';
-  if (brain.state === 'chase') {
-    if (kind === 'ranged' && distance < 5) move = -1;
-    else if (distance <= s.range) { brain.state = 'windup'; brain.timer = s.windup; }
-    else move = 1;
-  } else if (brain.state === 'windup' || brain.state === 'recover') {
-    brain.timer -= dt;
+  context: ThinkContext = {},
+): ThinkAction {
+  const targetDistance = Number.isFinite(distance) ? Math.max(0, distance) : Number.POSITIVE_INFINITY;
+  const elapsed = Number.isFinite(dt) ? Math.max(0, dt) : 0;
+  const orbit = brain.orbitDirection === -1 ? -1 : 1;
+  const action: ThinkAction = { move: 0, strafe: 0, attack: false };
+
+  if (brain.state === 'idle') {
+    if (targetDistance < 40) brain.state = 'chase';
+    else return action;
+  }
+
+  if (brain.state === 'windup') {
+    const targetEscaped = targetDistance > stats.range + (kind === 'heavy' ? 0.8 : 0.45);
+    const shotBlocked = kind === 'ranged' && context.hasLineOfSight === false;
+    if (targetEscaped || shotBlocked) {
+      brain.state = 'chase';
+      brain.timer = 0;
+      if (kind === 'ranged') {
+        action.move = targetDistance > 7.5 ? 1 : targetDistance < 6.5 ? -1 : 0;
+        action.strafe = orbit;
+      } else {
+        action.move = targetDistance > stats.range ? 1 : 0;
+      }
+      return action;
+    }
+
+    brain.timer = Math.max(0, brain.timer - elapsed);
     if (brain.timer <= 0) {
-      attack = brain.state === 'windup';
-      brain.state = attack ? 'recover' : 'chase';
-      brain.timer = attack ? s.recover : 0;
+      action.attack = true;
+      brain.state = 'recover';
+      brain.timer = stats.recover;
+    }
+    return action;
+  }
+
+  if (brain.state === 'recover') {
+    brain.timer = Math.max(0, brain.timer - elapsed);
+    if (brain.timer <= 0) {
+      brain.state = 'chase';
+      brain.timer = 0;
+    }
+
+    if (kind === 'ranged') {
+      if (targetDistance < 5.5) action.move = -1;
+      else if (targetDistance > stats.range) action.move = 1;
+      action.strafe = orbit * 0.75;
+    } else if (kind === 'melee' && targetDistance < 4) {
+      action.strafe = orbit * 0.18;
+    }
+    return action;
+  }
+
+  if (brain.state !== 'chase') return action;
+
+  if (kind === 'ranged') {
+    if (targetDistance < 5.5) {
+      action.move = -1;
+      action.strafe = orbit * 0.3;
+    } else if (targetDistance <= stats.range) {
+      if (context.hasLineOfSight !== false) {
+        brain.state = 'windup';
+        brain.timer = stats.windup;
+      } else {
+        // Keep changing angle when a wall blocks the shot instead of wasting a projectile.
+        if (targetDistance > 7.5) action.move = 1;
+        else if (targetDistance < 6.5) action.move = -1;
+        action.strafe = orbit;
+      }
+    } else {
+      action.move = 1;
+    }
+    return action;
+  }
+
+  if (targetDistance <= stats.range) {
+    brain.state = 'windup';
+    brain.timer = stats.windup;
+  } else {
+    action.move = 1;
+    if (kind === 'melee' && targetDistance < 4.2) {
+      action.strafe = orbit * 0.45;
     }
   }
-  return { move, attack };
+
+  return action;
 }
 
 /** Element side effects on a body; returns the damage multiplier. */
