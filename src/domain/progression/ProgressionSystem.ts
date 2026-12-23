@@ -15,7 +15,7 @@ export interface ProgressionModifiers {
 
 const UPGRADES: readonly Upgrade[] = [
   { id: 'vitality', title: 'جان‌سختی', description: 'حداکثر سلامتی ۱۵ واحد افزایش می‌یابد و همان مقدار سلامتی بازیابی می‌شود.' },
-  { id: 'arcane-flow', title: 'جریان آرکانی', description: 'حداکثر مانا ۲۰ واحد و بازیابی مانا ۲ واحد بر ثانیه افزایش می‌یابد.' },
+  { id: 'arcane-flow', title: 'جریان آرکانی', description: 'حداکثر و مانای فعلی ۲۰ واحد افزایش می‌یابد؛ بازیابی مانا نیز ۲ واحد بر ثانیه بیشتر می‌شود.' },
   { id: 'focused-casting', title: 'تمرکز جادویی', description: 'قدرت طلسم‌ها ۱۲٪ افزایش می‌یابد.' },
   { id: 'swift-dodge', title: 'جاخالی سریع', description: 'زمان بازیابی جاخالی ۱۰٪ کاهش می‌یابد.' },
   { id: 'wind-footed', title: 'گام باد', description: 'سرعت حرکت ۸٪ افزایش می‌یابد.' },
