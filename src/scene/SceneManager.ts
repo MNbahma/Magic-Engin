@@ -10,15 +10,22 @@ export class SceneManager {
   private ray = new THREE.Raycaster();
   private toPlayer = new THREE.Vector3();
   private marker = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.35, 32), new THREE.MeshBasicMaterial({ color: 0xffb547 }));
+  private disposed = false;
 
-  constructor(root: HTMLElement, private physics: PhysicsSystem) {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-    this.renderer.shadowMap.enabled = true;
+  constructor(
+    private root: HTMLElement,
+    private physics: PhysicsSystem,
+    maxPixelRatio = 1.75,
+    quality: 'low' | 'medium' | 'high' = 'high',
+  ) {
+    const qualityPixelRatio = quality === 'low' ? 1 : quality === 'medium' ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, maxPixelRatio, qualityPixelRatio));
+    this.renderer.shadowMap.enabled = quality !== 'low';
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     root.appendChild(this.renderer.domElement);
     this.scene.background = new THREE.Color(0x1b1836);
     this.scene.fog = new THREE.Fog(0x1b1836, 25, 60);
-    this.addLights();
+    this.addLights(quality);
     this.addGround();
     const first = this.scene.children.length;
     this.addProps();
@@ -28,8 +35,8 @@ export class SceneManager {
     this.scene.add(this.marker);
   }
 
-  /** Moves the aim ring and fades whatever hides the player. */
   update(camera: THREE.Camera, player: THREE.Vector3, aim: THREE.Vector3) {
+    if (this.disposed) return;
     this.marker.position.set(aim.x, 0.02, aim.z);
     for (const prop of this.props) prop.material.opacity = 1;
     this.toPlayer.copy(player).y += 1;
@@ -41,17 +48,31 @@ export class SceneManager {
     }
   }
 
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.scene.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      node.geometry.dispose();
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      materials.forEach((material) => material.dispose());
+    });
+    this.renderer.dispose();
+    if (this.renderer.domElement.parentElement === this.root) this.root.removeChild(this.renderer.domElement);
+  }
+
   private random() {
     this.seed = (this.seed * 16807) % 2147483647;
     return this.seed / 2147483647;
   }
 
-  private addLights() {
+  private addLights(quality: 'low' | 'medium' | 'high') {
     this.scene.add(new THREE.HemisphereLight(0x9d93ff, 0x2a2030, 1.3));
     const moon = new THREE.DirectionalLight(0xcfd8ff, 2.2);
     moon.position.set(-12, 22, 8);
     moon.castShadow = true;
-    moon.shadow.mapSize.set(2048, 2048);
+    const shadowSize = quality === 'low' ? 512 : quality === 'medium' ? 1024 : 2048;
+    moon.shadow.mapSize.set(shadowSize, shadowSize);
     Object.assign(moon.shadow.camera, { left: -32, right: 32, top: 32, bottom: -32 });
     moon.shadow.camera.updateProjectionMatrix();
     this.scene.add(moon);

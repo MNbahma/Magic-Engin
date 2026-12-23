@@ -2,17 +2,18 @@ import * as THREE from 'three';
 import { makeRandom } from '../magic/casting';
 import { noStatus, type Status } from '../magic/interactions';
 import type { PhysicsSystem } from '../physics/PhysicsSystem';
+import { WAVE_CONFIG } from '../core/GameConfig';
 import { STATS, think, type Brain, type Kind, type Reactor } from './enemyAI';
 import { distanceSquaredPointToSegment2D } from '../math/geometry';
 
-/** Anything a spell can hit: training dummies and enemies. */
 export type Target = Reactor & {
-  x: number; z: number; hp: number; max: number; dummy: boolean; color: number; status: Status;
+  id: number; x: number; z: number; hp: number; max: number; dummy: boolean; color: number; status: Status;
   body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; bar: THREE.Mesh;
 };
 type Walker = ReturnType<PhysicsSystem['createCharacter']>;
-type Enemy = Target & { kind: Kind; brain: Brain; walker: Walker; dying: number };
+type Enemy = Target & { kind: Kind; brain: Brain; walker: Walker; dying: number; counted: boolean };
 type Bolt = { mesh: THREE.Mesh; dir: THREE.Vector3; life: number; damage: number; from: unknown };
+export interface WaveUpdate { started: number; completed: number }
 
 const SHAPES = {
   melee: new THREE.ConeGeometry(0.5, 1.8, 8),
@@ -28,68 +29,105 @@ export class EnemySystem {
   private boltLook = new THREE.MeshBasicMaterial({ color: 0xb6ff4a });
   private random = makeRandom(11);
   private wave = 0;
-  private wait = 3;
+  private wait = WAVE_CONFIG.intermissionSeconds;
+  private waveActive = false;
+  private nextId = 1;
+  totalDefeated = 0;
+
+  get waveNumber() { return this.wave; }
+  get activeCount() { return this.list.length; }
 
   constructor(private physics: PhysicsSystem, private targets: Target[]) {}
 
-  /** One fixed step. Returns the wave number when a new wave starts, else 0. */
-  update(dt: number, player: THREE.Vector3, hurt: (amount: number) => void) {
+  update(dt: number, player: THREE.Vector3, hurt: (amount: number) => void): WaveUpdate {
     let started = 0;
-    if (!this.list.length && (this.wait -= dt) <= 0) {
-      started = ++this.wave;
-      this.spawnWave();
-      this.wait = 3;
+    let completed = 0;
+    if (this.waveActive && this.list.length === 0) {
+      this.waveActive = false;
+      this.wait = WAVE_CONFIG.intermissionSeconds;
+      completed = this.wave;
     }
+    if (!this.waveActive) {
+      this.wait -= dt;
+      if (this.wait <= 0) {
+        started = ++this.wave;
+        this.spawnWave();
+        this.waveActive = true;
+        this.wait = WAVE_CONFIG.intermissionSeconds;
+      }
+    }
+
     for (let i = this.list.length - 1; i >= 0; i--) {
-      const e = this.list[i], s = STATS[e.kind];
-      if (e.hp <= 0) {
-        if (e.brain.state !== 'dead') { e.brain.state = 'dead'; e.dying = 0.5; e.walker.remove(); }
-        e.dying -= dt;
-        e.body.scale.setScalar(s.scale * Math.max(0.01, e.dying * 2));
-        if (e.dying <= 0) this.discard(i);
+      const enemy = this.list[i], stats = STATS[enemy.kind];
+      if (enemy.hp <= 0) {
+        if (enemy.brain.state !== 'dead') {
+          enemy.brain.state = 'dead';
+          enemy.dying = 0.5;
+          enemy.walker.remove();
+          if (!enemy.counted) {
+            enemy.counted = true;
+            this.totalDefeated += 1;
+          }
+        }
+        enemy.dying -= dt;
+        enemy.body.scale.setScalar(stats.scale * Math.max(0.01, enemy.dying * 2));
+        if (enemy.dying <= 0) this.discard(i);
         continue;
       }
-      e.stun -= dt; e.root -= dt; e.push -= dt; e.calm -= dt;
-      const p = e.walker.position();
-      const dx = player.x - p.x, dz = player.z - p.z, distance = Math.hypot(dx, dz) || 1;
+
+      enemy.stun = Math.max(0, enemy.stun - dt);
+      enemy.root = Math.max(0, enemy.root - dt);
+      enemy.push = Math.max(0, enemy.push - dt);
+      enemy.calm = Math.max(0, enemy.calm - dt);
+      const position = enemy.walker.position();
+      const dx = player.x - position.x, dz = player.z - position.z;
+      const distance = Math.hypot(dx, dz) || 1;
       let speed = 0;
-      if (e.status.frozen <= 0 && e.stun <= 0) {
-        const act = think(e.brain, e.kind, distance, dt);
-        if (e.root <= 0) speed = act.move * s.speed;
-        if (act.attack && e.kind === 'ranged') {
-          const mesh = new THREE.Mesh(this.boltShape, this.boltLook);
-          mesh.position.set(p.x, p.y + 0.2, p.z);
-          this.group.add(mesh);
-          this.bolts.push({ mesh, dir: new THREE.Vector3(dx / distance, 0, dz / distance), life: 2, damage: s.damage, from: e.walker.collider });
-        } else if (act.attack && distance <= s.range + 0.4) hurt(s.damage);
+      if (enemy.status.frozen <= 0 && enemy.stun <= 0) {
+        const action = think(enemy.brain, enemy.kind, distance, dt);
+        if (enemy.root <= 0) speed = action.move * stats.speed;
+        if (action.attack && enemy.kind === 'ranged') {
+          const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
+          const direction = new THREE.Vector3(dx / distance, 0, dz / distance);
+          const obstruction = this.physics.raycast(origin, direction, distance, enemy.walker.collider);
+          const hasLineOfSight = obstruction === null || obstruction >= distance - 0.8;
+          if (hasLineOfSight && this.bolts.length < 48) {
+            const mesh = new THREE.Mesh(this.boltShape, this.boltLook);
+            mesh.position.copy(origin);
+            this.group.add(mesh);
+            this.bolts.push({ mesh, dir: direction, life: 2, damage: stats.damage, from: enemy.walker.collider });
+          }
+        } else if (action.attack && distance <= stats.range + 0.4) {
+          hurt(stats.damage);
+        }
       }
-      if (e.push > 0) speed = -12; // knocked back by wind
-      e.walker.move({ x: (dx / distance) * speed * dt, y: -6 * dt, z: (dz / distance) * speed * dt });
-      e.x = p.x; e.z = p.z;
-      e.body.position.set(p.x, p.y - 0.9 + 0.9 * s.scale, p.z);
-      e.body.rotation.y = Math.atan2(dx, dz);
-      e.body.scale.setScalar(s.scale * (e.brain.state === 'windup' ? 1.2 : 1)); // attack warning
+      if (enemy.push > 0) speed = -12;
+      enemy.walker.move({ x: (dx / distance) * speed * dt, y: -6 * dt, z: (dz / distance) * speed * dt });
+      enemy.x = position.x;
+      enemy.z = position.z;
+      enemy.body.position.set(position.x, position.y - 0.9 + 0.9 * stats.scale, position.z);
+      enemy.body.rotation.y = Math.atan2(dx, dz);
+      enemy.body.scale.setScalar(stats.scale * (enemy.brain.state === 'windup' ? 1.2 : 1));
     }
+
     for (let i = this.bolts.length - 1; i >= 0; i--) {
-      const b = this.bolts[i];
-      const start = b.mesh.position.clone();
-      const stepDistance = Math.min(11 * dt, Math.max(0, b.life * 11));
-      const wall = this.physics.raycast(start, b.dir, stepDistance, b.from);
+      const bolt = this.bolts[i];
+      const start = bolt.mesh.position.clone();
+      const stepDistance = Math.min(11 * dt, Math.max(0, bolt.life * 11));
+      const wall = this.physics.raycast(start, bolt.dir, stepDistance, bolt.from);
       const travelled = wall === null ? stepDistance : Math.min(stepDistance, wall);
-      const end = start.clone().addScaledVector(b.dir, travelled);
-      b.mesh.position.copy(end);
-      b.life -= dt;
-      const hit = distanceSquaredPointToSegment2D(
-        { x: player.x, z: player.z },
-        { x: start.x, z: start.z },
-        { x: end.x, z: end.z },
+      const end = start.clone().addScaledVector(bolt.dir, travelled);
+      bolt.mesh.position.copy(end);
+      bolt.life -= dt;
+      const hitPlayer = distanceSquaredPointToSegment2D(
+        { x: player.x, z: player.z }, { x: start.x, z: start.z }, { x: end.x, z: end.z },
       ) <= 0.7 * 0.7;
-      if (hit) hurt(b.damage);
-      if (!hit && wall === null && b.life > 0) continue;
-      this.group.remove(b.mesh);
+      if (hitPlayer) hurt(bolt.damage);
+      if (!hitPlayer && wall === null && bolt.life > 0) continue;
+      this.group.remove(bolt.mesh);
       this.bolts.splice(i, 1);
     }
-    return started;
+    return { started, completed };
   }
 
   reset() {
@@ -97,37 +135,68 @@ export class EnemySystem {
       if (this.list[i].brain.state !== 'dead') this.list[i].walker.remove();
       this.discard(i);
     }
-    for (const b of this.bolts.splice(0)) this.group.remove(b.mesh);
+    for (const bolt of this.bolts.splice(0)) this.group.remove(bolt.mesh);
     this.wave = 0;
-    this.wait = 3;
+    this.wait = WAVE_CONFIG.intermissionSeconds;
+    this.waveActive = false;
+    this.nextId = 1;
+    this.random = makeRandom(11);
+    this.totalDefeated = 0;
   }
 
-  private discard(i: number) {
-    const [e] = this.list.splice(i, 1);
-    this.group.remove(e.body);
-    this.targets.splice(this.targets.indexOf(e), 1);
+  dispose() {
+    this.reset();
+    this.boltShape.dispose();
+    this.boltLook.dispose();
+    Object.values(SHAPES).forEach((shape) => shape.dispose());
+  }
+
+  private discard(index: number) {
+    const [enemy] = this.list.splice(index, 1);
+    if (!enemy) return;
+    this.group.remove(enemy.body);
+    enemy.body.material.dispose();
+    enemy.bar.geometry.dispose();
+    const material = enemy.bar.material;
+    (Array.isArray(material) ? material : [material]).forEach((item) => item.dispose());
+    const targetIndex = this.targets.indexOf(enemy);
+    if (targetIndex >= 0) this.targets.splice(targetIndex, 1);
   }
 
   private spawnWave() {
     const many = (kind: Kind, count: number) => Array<Kind>(count).fill(kind);
-    const kinds = [...many('heavy', Math.floor(this.wave / 3)), ...many('ranged', Math.floor(this.wave / 2)), ...many('melee', 1 + this.wave)];
-    for (const kind of kinds.slice(0, 12)) {
-      const angle = this.random() * Math.PI * 2;
-      this.spawn(kind, Math.cos(angle) * 11.5, Math.sin(angle) * 11.5);
+    const kinds = [
+      ...many('heavy', Math.floor(this.wave / 3)),
+      ...many('ranged', Math.floor(this.wave / 2)),
+      ...many('melee', 1 + this.wave),
+    ];
+    for (const kind of kinds.slice(0, WAVE_CONFIG.maxEnemiesPerWave)) {
+      const position = this.findSpawnPosition();
+      if (position) this.spawn(kind, position.x, position.z);
     }
   }
 
+  private findSpawnPosition() {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const angle = this.random() * Math.PI * 2;
+      const radius = 11.4 + this.random() * 0.8;
+      const position = { x: Math.cos(angle) * radius, y: 1, z: Math.sin(angle) * radius };
+      if (this.physics.isPositionClear(position, 0.85)) return position;
+    }
+    return null;
+  }
+
   private spawn(kind: Kind, x: number, z: number) {
-    const s = STATS[kind];
-    const body = new THREE.Mesh(SHAPES[kind], new THREE.MeshStandardMaterial({ color: s.color, flatShading: true }));
+    const stats = STATS[kind];
+    const body = new THREE.Mesh(SHAPES[kind], new THREE.MeshStandardMaterial({ color: stats.color, flatShading: true }));
     const bar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0475b }));
     bar.position.y = 1.3;
     body.add(bar);
     body.castShadow = true;
     const enemy: Enemy = {
-      kind, x, z, hp: s.hp, max: s.hp, dummy: false, color: s.color, status: noStatus(), resist: s.resist,
-      stun: 0, root: 0, push: 0, calm: 0, body, bar, dying: 0, brain: { state: 'idle', timer: 0 },
-      walker: this.physics.createCharacter({ x, y: 1, z }),
+      id: this.nextId++, kind, x, z, hp: stats.hp, max: stats.hp, dummy: false, color: stats.color, status: noStatus(),
+      resist: stats.resist, stun: 0, root: 0, push: 0, calm: 0, body, bar, dying: 0, counted: false,
+      brain: { state: 'idle', timer: 0 }, walker: this.physics.createCharacter({ x, y: 1, z }),
     };
     this.group.add(body);
     this.list.push(enemy);

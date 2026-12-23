@@ -3,19 +3,21 @@ import type { PhysicsSystem } from '../physics/PhysicsSystem';
 import { inside, reactSurface, type Surface } from './interactions';
 
 type Disc = THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial>;
+type Wall = { mesh: THREE.Mesh; remove: () => void; life: number };
 
-/** Puddles, ice and earth walls on the ground. */
+/** Temporary water/ice pools and earth walls, including their Rapier colliders. */
 export class Surfaces {
   readonly group = new THREE.Group();
   private pools: (Surface & { mesh: Disc })[] = [];
-  private walls: { mesh: THREE.Mesh; remove: () => void; life: number }[] = [];
+  private walls: Wall[] = [];
   private disc = new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2);
   private block = new THREE.BoxGeometry(3, 2, 0.6);
   private earth = new THREE.MeshStandardMaterial({ color: 0x9a6b3f, flatShading: true });
+  private disposed = false;
 
-  constructor(private physics: PhysicsSystem) {
-    this.add(-5, -5, 2.2, Infinity); // a pond under the first dummy
-  }
+  constructor(private physics: PhysicsSystem) { this.addPond(); }
+
+  private addPond() { this.add(-5, -5, 2.2, Infinity); }
 
   private add(x: number, z: number, radius: number, life: number) {
     const mesh: Disc = new THREE.Mesh(this.disc, new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.75 }));
@@ -27,7 +29,6 @@ export class Surfaces {
     return pool;
   }
 
-  /** Applies a spell to what it touches and returns the pools that conduct it. */
   impact(at: THREE.Vector3, radius: number, ids: readonly string[]) {
     const conducting: Surface[] = [];
     let touched = false;
@@ -54,23 +55,35 @@ export class Surfaces {
   }
 
   wetAt(x: number, z: number) {
-    return this.pools.some((p) => p.kind === 'water' && inside(p, x, z));
+    return this.pools.some((pool) => pool.kind === 'water' && inside(pool, x, z));
   }
 
-  /** Raises a wall that blocks movement and projectiles for a while. */
   wall(at: THREE.Vector3, caster: THREE.Vector3) {
+    if (this.disposed) return false;
     const yaw = Math.atan2(at.x - caster.x, at.z - caster.z);
     const distance = Math.max(1.8, Math.hypot(at.x - caster.x, at.z - caster.z));
-    const x = caster.x + Math.sin(yaw) * distance, z = caster.z + Math.cos(yaw) * distance;
+    const x = caster.x + Math.sin(yaw) * distance;
+    const z = caster.z + Math.cos(yaw) * distance;
     const mesh = new THREE.Mesh(this.block, this.earth);
     mesh.position.set(x, 1, z);
     mesh.rotation.y = yaw;
     mesh.castShadow = true;
     this.group.add(mesh);
-    this.walls.push({ mesh, life: 6, remove: this.physics.addWall({ x, y: 1, z }, { x: 1.5, y: 1, z: 0.3 }, yaw) });
+    const remove = this.physics.addWall({ x, y: 1, z }, { x: 1.5, y: 1, z: 0.3 }, yaw);
+    this.walls.push({ mesh, life: 6, remove });
+    while (this.walls.length > 8) this.removeWall(0);
+    return true;
+  }
+
+  private removeWall(index: number) {
+    const [wall] = this.walls.splice(index, 1);
+    if (!wall) return;
+    wall.remove();
+    this.group.remove(wall.mesh);
   }
 
   update(dt: number) {
+    if (!Number.isFinite(dt) || dt <= 0) return;
     for (let i = this.pools.length - 1; i >= 0; i--) {
       const pool = this.pools[i];
       pool.life -= dt;
@@ -78,12 +91,27 @@ export class Surfaces {
       if (pool.life <= 0) this.removePool(i);
     }
     for (let i = this.walls.length - 1; i >= 0; i--) {
-      const wall = this.walls[i];
-      wall.life -= dt;
-      if (wall.life > 0) continue;
-      wall.remove();
-      this.group.remove(wall.mesh);
-      this.walls.splice(i, 1);
+      this.walls[i].life -= dt;
+      if (this.walls[i].life <= 0) this.removeWall(i);
     }
+  }
+
+  clear() {
+    while (this.pools.length) this.removePool(this.pools.length - 1);
+    while (this.walls.length) this.removeWall(this.walls.length - 1);
+  }
+
+  reset() {
+    this.clear();
+    if (!this.disposed) this.addPond();
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.clear();
+    this.disc.dispose();
+    this.block.dispose();
+    this.earth.dispose();
+    this.disposed = true;
   }
 }

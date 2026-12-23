@@ -38,3 +38,15 @@ test('resource APIs ignore invalid and negative amounts', () => {
   assert.equal(v.health, 100);
   assert.equal(v.mana, 100);
 });
+
+test('vitality and mana capacity upgrades preserve current resources', () => {
+  const v = new Vitals();
+  v.increaseMaxHealth(15);
+  v.increaseMaxMana(20);
+  assert.equal(v.maxHealth, 115);
+  assert.equal(v.health, 115);
+  assert.equal(v.maxMana, 120);
+  assert.equal(v.mana, 120);
+  v.hurt(20);
+  assert.equal(v.health, 95);
+});
