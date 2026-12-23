@@ -4,8 +4,8 @@ import type { InputManager } from '../../infrastructure/browser/InputManager';
 import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 import { backlashChance, blend, makeRandom, Vitals } from '../../domain/magic/casting';
 import { resolveSpell, type Spell } from '../../domain/magic/combine';
-import { affect, FRIENDLY_FIRE, inside, noStatus, tick } from '../../domain/magic/interactions';
-import { EARTH_RULES } from '../../domain/magic/ElementalRules';
+import { affect, FRIENDLY_FIRE, inside, noStatus, refreshSurfaceContact, tick } from '../../domain/magic/interactions';
+import { EARTH_RULES, wetMovementMultiplier } from '../../domain/magic/ElementalRules';
 import { SpellTargetEffects } from './SpellTargetEffects';
 import { SpellVisualPool, type SpellOrb } from './SpellVisualPool';
 import type { SpellQueue } from '../../domain/magic/SpellQueue';
@@ -65,6 +65,12 @@ export class CastingSystem {
       this.group.add(dummy.body);
       physics.addCylinder({ x: dummy.x, y: 0.9, z: dummy.z }, 0.9, 0.45);
     }
+  }
+
+  /** Current movement factor from the player's Wet status or water-surface contact. */
+  playerMovementMultiplier(position: { x: number; z: number }) {
+    const wet = this.status.wet > 0 || this.surfaces.wetAt(position.x, position.z);
+    return wetMovementMultiplier({ wet: wet ? 1 : 0 });
   }
 
   update(dt: number, input: InputManager, queue: SpellQueue, player: THREE.Vector3, aim: THREE.Vector3) {
@@ -208,10 +214,10 @@ export class CastingSystem {
   private react(dt: number, player: THREE.Vector3) {
     this.surfaces.update(dt);
     this.targetEffects.update(dt, this.surfaces);
-    if (this.surfaces.wetAt(player.x, player.z)) {
-      this.status.wet = Math.max(this.status.wet, 0.2);
-      this.status.burning = 0;
-    }
+    refreshSurfaceContact(this.status, {
+      water: this.surfaces.wetAt(player.x, player.z),
+      fire: this.surfaces.burningAt(player.x, player.z),
+    });
     this.vitals.hurt(tick(this.status, dt));
   }
 
