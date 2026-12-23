@@ -172,3 +172,13 @@ Do not lock final numbers from code inspection alone. During playtests, record a
 - Reward choices and whether the selected upgrade changed play behavior.
 
 Use these measurements to tune enemy count, health, damage, wave duration, and reward strength. The goal is rising pressure with viable counterplay, not simply longer fights.
+
+## 10. Implementation progress
+
+The following first-pass core fixes are recorded on the `design/core-gameplay-loop` branch:
+
+- **Damage/healing regression:** channel and burst target damage no longer subtract the player's healing amount; non-positive values are rejected at the target-damage boundary. Regression tests cover mixed damage/healing, healing-only bursts, and channel damage.
+- **Explicit wave lifecycle:** `WaveCycle` now owns the opening intermission, active-wave state, completion, full post-wave intermission, retry delay after failed spawning, and reset. `EnemySystem` delegates wave transitions to it rather than maintaining separate wave/wait/active flags.
+- **Lifecycle tests:** cover initial delay, single-start behavior, completion only after enemies are gone, full intermission after clear, retry delays, invalid frame deltas, and reset.
+
+This does **not** yet implement the final boss, ten-wave victory condition, threat-budget scaling, elite encounters, or browser/Rapier end-to-end coverage. Those remain explicit work items; a passing unit-test/build pipeline is not a substitute for in-browser playtesting.
