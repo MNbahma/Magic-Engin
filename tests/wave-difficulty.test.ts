@@ -42,6 +42,15 @@ test('late-wave profiles always respect the concurrency cap', () => {
   assert.equal(createWaveComposition(100, 1).length, 1);
 });
 
+test('fractional late-wave profiles fill small caps without exceeding them', () => {
+  for (let wave = 7; wave <= 20; wave++) {
+    for (let cap = 1; cap <= 12; cap++) {
+      const kinds = createWaveComposition(wave, cap);
+      assert.equal(kinds.length, cap, `wave ${wave} should fill cap ${cap}`);
+    }
+  }
+});
+
 test('enemy stats scale after the opening waves at bounded, different rates', () => {
   for (const kind of ['melee', 'ranged', 'heavy'] as const) {
     const base = STATS[kind];
