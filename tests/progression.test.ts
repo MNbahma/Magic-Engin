@@ -110,6 +110,34 @@ test('other reward effects remain distinct and bounded', () => {
   assert.ok(dodge.modifiers.dodgeCooldownMultiplier >= 0.65);
 });
 
+test('arcane-flow restores current mana and increases its capacity and regeneration', () => {
+  const progression = new ProgressionSystem(1);
+  const offer = progression.offerForWave(2);
+  assert.ok(offer.some((choice) => choice.id === 'arcane-flow'));
+  assert.equal(progression.choose('arcane-flow'), true);
+  assert.equal(progression.modifiers.maxManaBonus, 20);
+  assert.equal(progression.modifiers.manaRegenBonus, 2);
+});
+
+test('wind-footed applies its movement modifier when selected', () => {
+  const progression = new ProgressionSystem(12345);
+  let wave = 2;
+  let applied = false;
+
+  for (let count = 0; count < 100 && !applied; count++) {
+    const offer = progression.offerForWave(wave);
+    const choice = offer.find((item) => item.id === 'wind-footed') ?? offer[0];
+    assert.ok(choice);
+    assert.equal(progression.choose(choice.id), true);
+    applied = choice.id === 'wind-footed';
+    wave += 2;
+  }
+
+  assert.equal(applied, true);
+  assert.equal(progression.level('wind-footed'), 1);
+  assert.equal(progression.modifiers.moveSpeedMultiplier, 1.08);
+});
+
 test('reset clears levels, pending choices, history and modifiers with a fresh seed', () => {
   const progression = new ProgressionSystem(123);
   const first = progression.offerForWave(2);
