@@ -81,7 +81,7 @@ export class EnemySystem {
       const position = enemy.walker.position();
       const dx = player.x - position.x, dz = player.z - position.z;
       const distance = Math.hypot(dx, dz) || 1;
-      const direction = { x: dx / distance, y: 0, z: dz / distance };
+      const direction = new THREE.Vector3(dx / distance, 0, dz / distance);
       const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
 
       let hasLineOfSight: boolean | undefined;
