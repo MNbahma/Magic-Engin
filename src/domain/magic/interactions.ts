@@ -65,9 +65,13 @@ export function affect(state: Status, ids: readonly string[]) {
 export function tick(state: Status, dt: number) {
   if (!Number.isFinite(dt) || dt <= 0) return 0;
   const burn = FIRE_RULES.damagePerSecond * Math.min(dt, state.burning);
-  state.wet = Math.max(0, state.wet - dt);
-  state.burning = Math.max(0, state.burning - dt);
-  state.frozen = Math.max(0, state.frozen - dt);
+  const remaining = (value: number) => {
+    const next = Math.max(0, value - dt);
+    return next <= 1e-9 ? 0 : next;
+  };
+  state.wet = remaining(state.wet);
+  state.burning = remaining(state.burning);
+  state.frozen = remaining(state.frozen);
   return burn;
 }
 
