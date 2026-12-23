@@ -3,6 +3,20 @@ import { WATER_RULES, type Status } from './interactions';
 export interface Point2 { x: number; z: number }
 export interface KnockbackImpulse { x: number; z: number; speed: number; remaining: number }
 
+export const LIGHTNING_RULES = {
+  chainRange: 4.25,
+  maximumJumps: 2,
+  damageFalloff: 0.55,
+} as const;
+
+export const EARTH_RULES = {
+  staggerSeconds: 0.65,
+  groundImpactRadius: 2.25,
+  groundImpactDamageScale: 0.6,
+  wallDurationSeconds: 6,
+  maximumWalls: 8,
+} as const;
+
 export function createWaterKnockback(target: Point2, source: Point2, power = 1): KnockbackImpulse | null {
   if (![target.x, target.z, source.x, source.z, power].every(Number.isFinite) || power <= 0) return null;
   const dx = target.x - source.x;
