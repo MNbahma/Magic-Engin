@@ -117,8 +117,8 @@ test('reset clears levels, pending choices, history and modifiers with a fresh s
 
   assert.deepEqual(progression.selected, []);
   assert.equal(progression.modifiers.moveSpeedMultiplier, 1);
-  assert.deepEqual(progression.offerForWave(2), new ProgressionSystem(456).offerForWave(2));
   assert.equal(progression.choose(first[0].id), false);
+  assert.deepEqual(progression.offerForWave(2), new ProgressionSystem(456).offerForWave(2));
 });
 
 test('invalid wave values do not create a reward draft', () => {
@@ -126,4 +126,5 @@ test('invalid wave values do not create a reward draft', () => {
   assert.deepEqual(progression.offerForWave(Number.NaN), []);
   assert.deepEqual(progression.offerForWave(0), []);
   assert.deepEqual(progression.offerForWave(-1), []);
+  assert.deepEqual(progression.offerForWave(2.5), []);
 });
