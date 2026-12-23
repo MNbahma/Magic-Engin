@@ -5,6 +5,7 @@ import type { PhysicsSystem } from '../physics/PhysicsSystem';
 import { WAVE_CONFIG } from '../core/GameConfig';
 import { STATS, think, type Brain, type Kind, type Reactor } from './enemyAI';
 import { distanceSquaredPointToSegment2D } from '../math/geometry';
+import { createWaveComposition } from './WaveDirector';
 
 export type Target = Reactor & {
   id: number; x: number; z: number; hp: number; max: number; dummy: boolean; color: number; status: Status;
@@ -50,10 +51,16 @@ export class EnemySystem {
     if (!this.waveActive) {
       this.wait -= dt;
       if (this.wait <= 0) {
-        started = ++this.wave;
-        this.spawnWave();
-        this.waveActive = true;
-        this.wait = WAVE_CONFIG.intermissionSeconds;
+        const nextWave = this.wave + 1;
+        this.wave = nextWave;
+        if (this.spawnWave() > 0) {
+          started = nextWave;
+          this.waveActive = true;
+          this.wait = WAVE_CONFIG.intermissionSeconds;
+        } else {
+          this.wave = nextWave - 1;
+          this.wait = 1;
+        }
       }
     }
 
@@ -192,16 +199,15 @@ export class EnemySystem {
   }
 
   private spawnWave() {
-    const many = (kind: Kind, count: number) => Array<Kind>(count).fill(kind);
-    const kinds = [
-      ...many('heavy', Math.floor(this.wave / 3)),
-      ...many('ranged', Math.floor(this.wave / 2)),
-      ...many('melee', 1 + this.wave),
-    ];
-    for (const kind of kinds.slice(0, WAVE_CONFIG.maxEnemiesPerWave)) {
+    const kinds = createWaveComposition(this.wave, WAVE_CONFIG.maxEnemiesPerWave);
+    let spawned = 0;
+    for (const kind of kinds) {
       const position = this.findSpawnPosition();
-      if (position) this.spawn(kind, position.x, position.z);
+      if (!position) continue;
+      this.spawn(kind, position.x, position.z);
+      spawned += 1;
     }
+    return spawned;
   }
 
   private findSpawnPosition() {
