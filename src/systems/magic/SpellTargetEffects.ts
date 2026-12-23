@@ -40,7 +40,7 @@ export class SpellTargetEffects {
         ? projection >= 0 && projection <= length + 0.65 && lateral <= 0.9
         : projection >= 0 && projection <= length + 0.65 && (distance < 1e-8 || projection / distance > 0.83);
       if (!touched) continue;
-      this.damage(target, (spell.damage - spell.heal) * power * 1.2 * dt *
+      this.damage(target, spell.damage * power * 1.2 * dt *
         affect(target.status, spell.ids) * strike(target, spell.ids));
     }
   }
@@ -48,7 +48,7 @@ export class SpellTargetEffects {
   applyBurst(at: Point, radius: number, spell: TargetSpellEffect, scale: number, power: number) {
     for (const target of this.targets) {
       if (Math.hypot(target.x - at.x, target.z - at.z) > radius + 0.5) continue;
-      this.damage(target, (spell.damage - spell.heal) * power * scale *
+      this.damage(target, spell.damage * power * scale *
         affect(target.status, spell.ids) * strike(target, spell.ids));
     }
   }
@@ -86,8 +86,9 @@ export class SpellTargetEffects {
   }
 
   private damage(target: CombatTarget, amount: number) {
-    if (!Number.isFinite(amount) || (!target.dummy && target.hp <= 0)) return;
-    const resolvedAmount = amount > 0 ? resolveDamage({ amount }) : amount;
+    if (!Number.isFinite(amount) || amount <= 0 || (!target.dummy && target.hp <= 0)) return;
+    const resolvedAmount = resolveDamage({ amount });
+    if (resolvedAmount <= 0) return;
     const result = applyHitPointDelta(target.hp, target.max, resolvedAmount);
     target.hp = result.value;
     if (!target.dummy && result.delta > 0) this.onTargetDamage(target, result.delta, result.defeated);
