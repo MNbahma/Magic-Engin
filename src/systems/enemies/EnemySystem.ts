@@ -20,6 +20,8 @@ const SHAPES = {
   heavy: new THREE.BoxGeometry(1.1, 1.8, 0.9),
 };
 
+type Horizontal = { x: number; z: number };
+
 export class EnemySystem {
   readonly group = new THREE.Group();
   private list: Enemy[] = [];
@@ -75,33 +77,50 @@ export class EnemySystem {
       enemy.root = Math.max(0, enemy.root - dt);
       enemy.push = Math.max(0, enemy.push - dt);
       enemy.calm = Math.max(0, enemy.calm - dt);
+
       const position = enemy.walker.position();
       const dx = player.x - position.x, dz = player.z - position.z;
       const distance = Math.hypot(dx, dz) || 1;
-      let speed = 0;
-      if (enemy.status.frozen <= 0 && enemy.stun <= 0) {
-        const action = think(enemy.brain, enemy.kind, distance, dt, stats);
-        if (enemy.root <= 0) speed = action.move * stats.speed;
-        if (action.attack && enemy.kind === 'ranged') {
-          const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
-          const direction = new THREE.Vector3(dx / distance, 0, dz / distance);
-          const obstruction = this.physics.raycast(origin, direction, distance, enemy.walker.collider);
-          const hasLineOfSight = obstruction === null || obstruction >= distance - 0.8;
-          if (hasLineOfSight) {
+      const direction = { x: dx / distance, y: 0, z: dz / distance };
+      const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
+
+      let hasLineOfSight: boolean | undefined;
+      if (enemy.kind === 'ranged' && (distance <= stats.range + 1 || enemy.brain.state === 'windup')) {
+        const obstruction = this.physics.raycast(origin, direction, distance, enemy.walker.collider);
+        hasLineOfSight = obstruction === null || obstruction >= distance - 0.8;
+      }
+
+      const action = think(enemy.brain, enemy.kind, distance, dt, stats, { hasLineOfSight });
+      const canMove = enemy.status.frozen <= 0 && enemy.stun <= 0 && enemy.root <= 0;
+      let speed = canMove ? action.move * stats.speed : 0;
+      let strafeSpeed = canMove ? action.strafe * stats.speed * 0.65 : 0;
+
+      if (action.attack) {
+        if (enemy.kind === 'ranged') {
+          if (hasLineOfSight !== false) {
             this.projectiles.spawn(origin, direction, stats.damage, enemy.walker.collider);
           }
-        } else if (action.attack && distance <= stats.range + 0.4) {
-          const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
-          const direction = new THREE.Vector3(dx / distance, 0, dz / distance);
+        } else if (distance <= stats.range + 0.4) {
           const obstruction = this.physics.raycast(origin, direction, distance, enemy.walker.collider);
           if (obstruction === null || obstruction >= distance - 0.8) hurt(stats.damage);
         }
       }
-      if (enemy.push > 0) speed = -12;
 
-      let moveX = (dx / distance) * speed;
-      let moveZ = (dz / distance) * speed;
+      if (enemy.push > 0) {
+        speed = -12;
+        strafeSpeed = 0;
+      }
+
+      let moveX = direction.x * speed - direction.z * strafeSpeed;
+      let moveZ = direction.z * speed + direction.x * strafeSpeed;
+
       if (speed > 0) {
+        const detour = this.findObstacleDetour(enemy, position, direction, distance);
+        moveX += detour.x * stats.speed;
+        moveZ += detour.z * stats.speed;
+      }
+
+      if (Math.hypot(moveX, moveZ) > 0.05) {
         let separationX = 0;
         let separationZ = 0;
         for (const other of this.list) {
@@ -123,12 +142,21 @@ export class EnemySystem {
           moveZ += (separationZ / separationLength) * strength;
         }
       }
+
+      const movementLength = Math.hypot(moveX, moveZ);
+      const maximumSpeed = stats.speed * 1.4;
+      if (enemy.push <= 0 && movementLength > maximumSpeed) {
+        moveX = (moveX / movementLength) * maximumSpeed;
+        moveZ = (moveZ / movementLength) * maximumSpeed;
+      }
+
       enemy.walker.move({ x: moveX * dt, y: -6 * dt, z: moveZ * dt });
       enemy.x = position.x;
       enemy.z = position.z;
       enemy.body.position.set(position.x, position.y - 0.9 + 0.9 * stats.scale, position.z);
       enemy.body.rotation.y = Math.atan2(dx, dz);
-      enemy.body.scale.setScalar(stats.scale * (enemy.brain.state === 'windup' ? 1.2 : 1));
+      const windupScale = enemy.kind === 'heavy' ? 1.3 : 1.2;
+      enemy.body.scale.setScalar(stats.scale * (enemy.brain.state === 'windup' ? windupScale : 1));
     }
 
     this.projectiles.update(dt, player, hurt);
@@ -151,6 +179,36 @@ export class EnemySystem {
     this.reset();
     this.projectiles.dispose();
     Object.values(SHAPES).forEach((shape) => shape.dispose());
+  }
+
+  private findObstacleDetour(
+    enemy: Enemy,
+    position: { x: number; y: number; z: number },
+    direction: Horizontal,
+    distance: number,
+  ): Horizontal {
+    const lookAhead = 2.2;
+    if (distance <= lookAhead + 0.6) return { x: 0, z: 0 };
+
+    const origin = { x: position.x, y: position.y + 0.2, z: position.z };
+    const forwardHit = this.physics.raycast(origin, { x: direction.x, y: 0, z: direction.z }, lookAhead, enemy.walker.collider);
+    if (forwardHit === null || forwardHit >= lookAhead * 0.85) return { x: 0, z: 0 };
+
+    const left = { x: -direction.z, z: direction.x };
+    const right = { x: direction.z, z: -direction.x };
+    const leftHit = this.physics.raycast(origin, { x: left.x, y: 0, z: left.z }, lookAhead, enemy.walker.collider);
+    const rightHit = this.physics.raycast(origin, { x: right.x, y: 0, z: right.z }, lookAhead, enemy.walker.collider);
+    const leftClearance = leftHit === null ? lookAhead : leftHit;
+    const rightClearance = rightHit === null ? lookAhead : rightHit;
+
+    let side: -1 | 1;
+    if (leftClearance > rightClearance + 0.05) side = 1;
+    else if (rightClearance > leftClearance + 0.05) side = -1;
+    else side = enemy.id % 2 === 0 ? 1 : -1;
+
+    const urgency = 1 - Math.max(0, Math.min(lookAhead, forwardHit)) / lookAhead;
+    const strength = 0.8 + urgency * 0.6;
+    return { x: left.x * side * strength, z: left.z * side * strength };
   }
 
   private discard(index: number) {
@@ -197,7 +255,8 @@ export class EnemySystem {
     const enemy: Enemy = {
       id: this.nextId++, kind, stats, x, z, hp: stats.hp, max: stats.hp, dummy: false, color: stats.color, status: noStatus(),
       resist: stats.resist, stun: 0, root: 0, push: 0, calm: 0, body, bar, dying: 0, counted: false,
-      brain: { state: 'idle', timer: 0 }, walker: this.physics.createCharacter({ x, y: 1, z }),
+      brain: { state: 'idle', timer: 0, orbitDirection: this.nextId % 2 === 0 ? -1 : 1 },
+      walker: this.physics.createCharacter({ x, y: 1, z }),
     };
     this.group.add(body);
     this.list.push(enemy);
