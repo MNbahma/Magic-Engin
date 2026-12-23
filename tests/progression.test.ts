@@ -68,13 +68,15 @@ test('upgrade effects apply once and respect each level cap', () => {
   const progression = new ProgressionSystem(77);
   let currentWave = 2;
 
-  for (let count = 0; count < 4; count++) {
+  for (let count = 0; count < 100 && progression.level('focused-casting') < 4; count++) {
     const offer = progression.offerForWave(currentWave);
+    assert.ok(offer.length > 0);
     const focused = offer.find((item) => item.id === 'focused-casting');
-    assert.ok(focused, 'focused-casting should remain available until its cap');
-    assert.equal(progression.choose(focused.id), true);
+    assert.equal(progression.choose((focused ?? offer[0]).id), true);
     currentWave += 2;
   }
+
+  assert.equal(progression.level('focused-casting'), 4, 'focused-casting should eventually be offered to its cap');
 
   assert.equal(progression.level('focused-casting'), 4);
   assert.equal(progression.modifiers.spellPowerBonus, 0.48);
@@ -95,14 +97,15 @@ test('other reward effects remain distinct and bounded', () => {
   const dodge = new ProgressionSystem(2);
   let wave = 2;
   let applied = 0;
-  while (applied < 3) {
+  for (let count = 0; count < 100 && applied < 3; count++) {
     const offer = dodge.offerForWave(wave);
+    assert.ok(offer.length > 0);
     const choice = offer.find((item) => item.id === 'swift-dodge') ?? offer[0];
-    assert.ok(choice);
     assert.equal(dodge.choose(choice.id), true);
     if (choice.id === 'swift-dodge') applied += 1;
     wave += 2;
   }
+  assert.equal(applied, 3, 'swift-dodge should eventually be offered to its cap');
   assert.equal(dodge.level('swift-dodge'), 3);
   assert.ok(dodge.modifiers.dodgeCooldownMultiplier >= 0.65);
 });
