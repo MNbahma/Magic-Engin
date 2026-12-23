@@ -3,7 +3,7 @@ import { makeRandom } from '../../domain/magic/casting';
 import { noStatus } from '../../domain/magic/interactions';
 import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 import { WAVE_CONFIG } from '../../core/GameConfig';
-import { STATS, think, type Brain, type Kind } from '../../domain/enemies/enemyAI';
+import { statsForWave, think, type Brain, type EnemyStats, type Kind } from '../../domain/enemies/enemyAI';
 import { createWaveComposition } from '../../domain/enemies/WaveDirector';
 import { WaveCycle } from '../../domain/enemies/WaveCycle';
 import { EnemyProjectileSystem } from './EnemyProjectileSystem';
@@ -11,7 +11,7 @@ import type { CombatTarget } from '../combat/CombatTarget';
 
 export type Target = CombatTarget;
 type Walker = ReturnType<PhysicsSystem['createCharacter']>;
-type Enemy = Target & { kind: Kind; brain: Brain; walker: Walker; dying: number; counted: boolean };
+type Enemy = Target & { kind: Kind; stats: EnemyStats; brain: Brain; walker: Walker; dying: number; counted: boolean };
 export interface WaveUpdate { started: number; completed: number }
 
 const SHAPES = {
@@ -54,7 +54,7 @@ export class EnemySystem {
     }
 
     for (let i = this.list.length - 1; i >= 0; i--) {
-      const enemy = this.list[i], stats = STATS[enemy.kind];
+      const enemy = this.list[i], stats = enemy.stats;
       if (enemy.hp <= 0) {
         if (enemy.brain.state !== 'dead') {
           enemy.brain.state = 'dead';
@@ -80,7 +80,7 @@ export class EnemySystem {
       const distance = Math.hypot(dx, dz) || 1;
       let speed = 0;
       if (enemy.status.frozen <= 0 && enemy.stun <= 0) {
-        const action = think(enemy.brain, enemy.kind, distance, dt);
+        const action = think(enemy.brain, enemy.kind, distance, dt, stats);
         if (enemy.root <= 0) speed = action.move * stats.speed;
         if (action.attack && enemy.kind === 'ranged') {
           const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
@@ -171,7 +171,7 @@ export class EnemySystem {
     for (const kind of kinds) {
       const position = this.findSpawnPosition();
       if (!position) continue;
-      this.spawn(kind, position.x, position.z);
+      this.spawn(kind, position.x, position.z, wave);
       spawned += 1;
     }
     return spawned;
@@ -187,15 +187,15 @@ export class EnemySystem {
     return null;
   }
 
-  private spawn(kind: Kind, x: number, z: number) {
-    const stats = STATS[kind];
+  private spawn(kind: Kind, x: number, z: number, wave: number) {
+    const stats = statsForWave(kind, wave);
     const body = new THREE.Mesh(SHAPES[kind], new THREE.MeshStandardMaterial({ color: stats.color, flatShading: true }));
     const bar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0475b }));
     bar.position.y = 1.3;
     body.add(bar);
     body.castShadow = true;
     const enemy: Enemy = {
-      id: this.nextId++, kind, x, z, hp: stats.hp, max: stats.hp, dummy: false, color: stats.color, status: noStatus(),
+      id: this.nextId++, kind, stats, x, z, hp: stats.hp, max: stats.hp, dummy: false, color: stats.color, status: noStatus(),
       resist: stats.resist, stun: 0, root: 0, push: 0, calm: 0, body, bar, dying: 0, counted: false,
       brain: { state: 'idle', timer: 0 }, walker: this.physics.createCharacter({ x, y: 1, z }),
     };
