@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import type { CombatTarget as Target } from '../combat/CombatTarget';
-import type { InputManager } from '../core/InputManager';
-import type { PhysicsSystem } from '../physics/PhysicsSystem';
-import { backlashChance, blend, makeRandom, Vitals } from './casting';
-import { resolveSpell, type Spell } from './combine';
-import { affect, FRIENDLY_FIRE, inside, noStatus, tick } from './interactions';
+import type { InputManager } from '../../infrastructure/browser/InputManager';
+import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
+import { backlashChance, blend, makeRandom, Vitals } from '../../domain/magic/casting';
+import { resolveSpell, type Spell } from '../../domain/magic/combine';
+import { affect, FRIENDLY_FIRE, inside, noStatus, tick } from '../../domain/magic/interactions';
 import { SpellTargetEffects } from './SpellTargetEffects';
 import { SpellVisualPool, type SpellOrb } from './SpellVisualPool';
-import type { SpellQueue } from './SpellQueue';
+import type { SpellQueue } from '../../domain/magic/SpellQueue';
 import { Surfaces } from './Surfaces';
 
 type Cast = Spell & { color: number };

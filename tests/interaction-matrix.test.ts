@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildElementInteractionMatrix, getElementInteractionSnapshot } from '../src/magic/interactionMatrix';
-import { ELEMENTS } from '../src/magic/elements';
+import { buildElementInteractionMatrix, getElementInteractionSnapshot } from '../src/domain/magic/interactionMatrix';
+import { ELEMENTS } from '../src/domain/magic/elements';
 
 test('interaction matrix covers all 18×18 ordered pairs', () => {
   const matrix = buildElementInteractionMatrix();

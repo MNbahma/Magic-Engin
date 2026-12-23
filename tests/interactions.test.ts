@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { affect, noStatus, reactSurface, type Surface } from '../src/magic/interactions';
+import { affect, noStatus, reactSurface, type Surface } from '../src/domain/magic/interactions';
 
 test('water, fire, ice and lightning change a target', () => {
   const s = noStatus();

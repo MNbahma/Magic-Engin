@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { makeRandom } from '../magic/casting';
-import { noStatus } from '../magic/interactions';
-import type { PhysicsSystem } from '../physics/PhysicsSystem';
-import { WAVE_CONFIG } from '../core/GameConfig';
-import { STATS, think, type Brain, type Kind } from './enemyAI';
-import { createWaveComposition } from './WaveDirector';
+import { makeRandom } from '../../domain/magic/casting';
+import { noStatus } from '../../domain/magic/interactions';
+import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
+import { WAVE_CONFIG } from '../../core/GameConfig';
+import { STATS, think, type Brain, type Kind } from '../../domain/enemies/enemyAI';
+import { createWaveComposition } from '../../domain/enemies/WaveDirector';
 import { EnemyProjectileSystem } from './EnemyProjectileSystem';
 import type { CombatTarget } from '../combat/CombatTarget';
 

@@ -6,19 +6,19 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
 
 test('pure rule modules stay independent from rendering and physics frameworks', async () => {
   const pureModules = [
-    'src/combat/DamageSystem.ts',
-    'src/enemies/WaveDirector.ts',
-    'src/enemies/enemyAI.ts',
-    'src/magic/casting.ts',
-    'src/magic/combine.ts',
-    'src/magic/elements.ts',
-    'src/magic/interactionMatrix.ts',
-    'src/magic/interactions.ts',
-    'src/magic/matrix.ts',
-    'src/magic/rules.ts',
-    'src/player/Dodge.ts',
-    'src/player/movement.ts',
-    'src/progression/ProgressionSystem.ts',
+    'src/domain/combat/DamageSystem.ts',
+    'src/domain/enemies/WaveDirector.ts',
+    'src/domain/enemies/enemyAI.ts',
+    'src/domain/magic/casting.ts',
+    'src/domain/magic/combine.ts',
+    'src/domain/magic/elements.ts',
+    'src/domain/magic/interactionMatrix.ts',
+    'src/domain/magic/interactions.ts',
+    'src/domain/magic/matrix.ts',
+    'src/domain/magic/rules.ts',
+    'src/domain/player/Dodge.ts',
+    'src/domain/player/movement.ts',
+    'src/domain/progression/ProgressionSystem.ts',
   ];
   for (const path of pureModules) {
     const source = await read(path);
@@ -29,9 +29,9 @@ test('pure rule modules stay independent from rendering and physics frameworks',
 
 test('enemy and magic runtime systems share a combat contract instead of importing each other', async () => {
   const [casting, enemies, contract] = await Promise.all([
-    read('src/magic/CastingSystem.ts'),
-    read('src/enemies/EnemySystem.ts'),
-    read('src/combat/CombatTarget.ts'),
+    read('src/systems/magic/CastingSystem.ts'),
+    read('src/systems/enemies/EnemySystem.ts'),
+    read('src/systems/combat/CombatTarget.ts'),
   ]);
   assert.match(casting, /CombatTarget/);
   assert.match(enemies, /CombatTarget/);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ProgressionSystem } from '../src/progression/ProgressionSystem';
+import { ProgressionSystem } from '../src/domain/progression/ProgressionSystem';
 
 test('upgrade drafts contain distinct choices and selections change modifiers', () => {
   const progression = new ProgressionSystem();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { moveDirection } from '../src/player/movement';
+import { moveDirection } from '../src/domain/player/movement';
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 const run = (...keys: string[]) => moveDirection(new Set(keys), Math.PI / 4);

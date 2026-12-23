@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { strike, think, type Brain } from '../src/enemies/enemyAI';
-import { distanceSquaredPointToSegment2D } from '../src/math/geometry';
+import { strike, think, type Brain } from '../src/domain/enemies/enemyAI';
+import { distanceSquaredPointToSegment2D } from '../src/shared/math/geometry';
 
 test('melee chases, winds up, attacks once, then recovers', () => {
   const brain: Brain = { state: 'idle', timer: 0 };

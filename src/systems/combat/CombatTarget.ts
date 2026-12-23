@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
-import type { Reactor } from '../enemies/enemyAI';
-import type { Status } from '../magic/interactions';
+import type { Reactor } from '../../domain/enemies/enemyAI';
+import type { Status } from '../../domain/magic/interactions';
 
 /**
  * Shared runtime contract for anything a spell can affect.

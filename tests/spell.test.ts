@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ELEMENTS } from '../src/magic/elements';
-import { SpellQueue } from '../src/magic/SpellQueue';
+import { ELEMENTS } from '../src/domain/magic/elements';
+import { SpellQueue } from '../src/domain/magic/SpellQueue';
 
 const ids = (q: SpellQueue) => q.elements.map((e) => e.id);
 

@@ -1,4 +1,4 @@
-import { ENGINE_CONFIG } from './GameConfig';
+import { ENGINE_CONFIG } from '../../core/GameConfig';
 
 export interface PerformanceSnapshot {
   fps: number;

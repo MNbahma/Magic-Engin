@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { PhysicsSystem } from '../physics/PhysicsSystem';
-import { distanceSquaredPointToSegment2D } from '../math/geometry';
+import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
+import { distanceSquaredPointToSegment2D } from '../../shared/math/geometry';
 
 type Bolt = {
   mesh: THREE.Mesh;

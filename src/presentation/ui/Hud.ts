@@ -1,9 +1,9 @@
-import type { Spell } from '../magic/combine';
-import { ELEMENTS, type ElementDef } from '../magic/elements';
-import { MAX_ELEMENTS } from '../magic/SpellQueue';
-import type { GamePhase } from '../core/GameState';
-import type { Upgrade } from '../progression/ProgressionSystem';
-import type { PerformanceSnapshot } from '../core/PerformanceMonitor';
+import type { Spell } from '../../domain/magic/combine';
+import { ELEMENTS, type ElementDef } from '../../domain/magic/elements';
+import { MAX_ELEMENTS } from '../../domain/magic/SpellQueue';
+import type { GamePhase } from '../../application/GameState';
+import type { Upgrade } from '../../domain/progression/ProgressionSystem';
+import type { PerformanceSnapshot } from '../../infrastructure/diagnostics/PerformanceMonitor';
 
 export class Hud {
   private slots: HTMLElement[];

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backlashChance, blend, makeRandom, Vitals } from '../src/magic/casting';
+import { backlashChance, blend, makeRandom, Vitals } from '../src/domain/magic/casting';
 
 test('mana is spent, then regenerates only when not channeling', () => {
   const v = new Vitals();

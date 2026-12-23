@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import type { InputManager } from '../core/InputManager';
-import { PLAYER_CONFIG } from '../core/GameConfig';
-import type { PhysicsSystem } from '../physics/PhysicsSystem';
-import { Dodge } from './Dodge';
-import { approach, moveDirection } from './movement';
-import { createWizard } from './WizardModel';
+import type { InputManager } from '../../infrastructure/browser/InputManager';
+import { PLAYER_CONFIG } from '../../core/GameConfig';
+import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
+import { Dodge } from '../../domain/player/Dodge';
+import { approach, moveDirection } from '../../domain/player/movement';
+import { createWizard } from '../../presentation/actors/WizardModel';
 
 export class PlayerController {
   readonly model = createWizard();

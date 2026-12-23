@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyHitPointDelta, resolveDamage } from '../src/combat/DamageSystem';
+import { applyHitPointDelta, resolveDamage } from '../src/domain/combat/DamageSystem';
 
 test('damage pipeline clamps invalid multipliers and mitigation', () => {
   assert.equal(resolveDamage({ amount: 20, multiplier: 2, mitigation: 0.25 }), 30);

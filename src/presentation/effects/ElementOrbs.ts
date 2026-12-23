@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { ElementDef } from './elements';
-import { MAX_ELEMENTS } from './SpellQueue';
+import type { ElementDef } from '../../domain/magic/elements';
+import { MAX_ELEMENTS } from '../../domain/magic/SpellQueue';
 
 /** Coloured orbs circling the wizard, one per chosen element. */
 export class ElementOrbs {

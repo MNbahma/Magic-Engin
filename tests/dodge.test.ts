@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Dodge } from '../src/player/Dodge';
-import { approach } from '../src/player/movement';
+import { Dodge } from '../src/domain/player/Dodge';
+import { approach } from '../src/domain/player/movement';
 
 test('dodge ends, then waits for its cooldown', () => {
   const d = new Dodge();

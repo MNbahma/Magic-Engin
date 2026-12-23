@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventBus } from '../src/core/EventBus';
-import { GameState } from '../src/core/GameState';
+import { GameState } from '../src/application/GameState';
 import { FixedStepClock } from '../src/core/FixedStepClock';
-import { SettingsStore, type StorageLike } from '../src/core/SettingsStore';
-import { SaveSystem } from '../src/core/SaveSystem';
-import { PerformanceMonitor } from '../src/core/PerformanceMonitor';
+import { SettingsStore, type StorageLike } from '../src/infrastructure/persistence/SettingsStore';
+import { SaveSystem } from '../src/infrastructure/persistence/SaveSystem';
+import { PerformanceMonitor } from '../src/infrastructure/diagnostics/PerformanceMonitor';
 
 class MemoryStorage implements StorageLike {
   private values = new Map<string, string>();

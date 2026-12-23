@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { PhysicsSystem } from '../physics/PhysicsSystem';
+import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 
 /** Renderer, lights and the ruined rune clearing. */
 export class SceneManager {

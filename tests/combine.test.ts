@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ELEMENTS } from '../src/magic/elements';
-import { resolveSpell } from '../src/magic/combine';
+import { ELEMENTS } from '../src/domain/magic/elements';
+import { resolveSpell } from '../src/domain/magic/combine';
 
 const cast = (...ids: string[]) => resolveSpell(ids.map((id) => ELEMENTS.find((e) => e.id === id)!))!;
 

@@ -1,7 +1,7 @@
-import { applyHitPointDelta, resolveDamage } from '../combat/DamageSystem';
-import { strike } from '../enemies/enemyAI';
+import { applyHitPointDelta, resolveDamage } from '../../domain/combat/DamageSystem';
+import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
-import { affect, inside, tick, type Surface } from './interactions';
+import { affect, inside, tick, type Surface } from '../../domain/magic/interactions';
 import type { Surfaces } from './Surfaces';
 
 export interface TargetSpellEffect {

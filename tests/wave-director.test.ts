@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createWaveComposition } from '../src/enemies/WaveDirector';
+import { createWaveComposition } from '../src/domain/enemies/WaveDirector';
 
 test('early waves use the intended basic enemy progression', () => {
   assert.deepEqual(createWaveComposition(1, 12), ['melee','melee']);

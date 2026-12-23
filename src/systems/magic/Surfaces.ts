@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { PhysicsSystem } from '../physics/PhysicsSystem';
-import { inside, reactSurface, type Surface } from './interactions';
+import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
+import { inside, reactSurface, type Surface } from '../../domain/magic/interactions';
 
 type Disc = THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial>;
 type Wall = { mesh: THREE.Mesh; remove: () => void; life: number };
