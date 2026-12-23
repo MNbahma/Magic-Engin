@@ -2,11 +2,9 @@ import type * as THREE from 'three';
 import type { Reactor } from '../../domain/enemies/enemyAI';
 import type { Status } from '../../domain/magic/interactions';
 import type { Faction } from '../../domain/combat/Factions';
+import type { KnockbackImpulse } from '../../domain/magic/ElementalRules';
 
-/**
- * Shared runtime contract for anything a spell or combat AI can affect.
- * Faction is explicit so target selection never guesses allegiance from object ownership.
- */
+/** Shared runtime contract; allegiance and external forces are explicit. */
 export type CombatTarget = Reactor & {
   id: number;
   faction: Faction;
@@ -17,6 +15,8 @@ export type CombatTarget = Reactor & {
   dummy: boolean;
   color: number;
   status: Status;
+  /** Optional external force, currently produced by water pressure. */
+  knockback?: KnockbackImpulse;
   body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   bar: THREE.Mesh;
 };
