@@ -5,6 +5,7 @@ import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 import { WAVE_CONFIG } from '../../core/GameConfig';
 import { STATS, think, type Brain, type Kind } from '../../domain/enemies/enemyAI';
 import { createWaveComposition } from '../../domain/enemies/WaveDirector';
+import { WaveCycle } from '../../domain/enemies/WaveCycle';
 import { EnemyProjectileSystem } from './EnemyProjectileSystem';
 import type { CombatTarget } from '../combat/CombatTarget';
 
@@ -24,13 +25,13 @@ export class EnemySystem {
   private list: Enemy[] = [];
   private projectiles: EnemyProjectileSystem;
   private random = makeRandom(11);
-  private wave = 0;
-  private wait: number = WAVE_CONFIG.intermissionSeconds;
-  private waveActive = false;
+  private cycle = new WaveCycle(WAVE_CONFIG.intermissionSeconds);
   private nextId = 1;
   totalDefeated = 0;
 
-  get waveNumber() { return this.wave; }
+  get waveNumber() { return this.cycle.wave; }
+  get wavePhase() { return this.cycle.phase; }
+  get intermissionRemaining() { return this.cycle.intermissionRemaining; }
   get activeCount() { return this.list.length; }
 
   constructor(private physics: PhysicsSystem, private targets: Target[]) {
@@ -40,24 +41,15 @@ export class EnemySystem {
   update(dt: number, player: THREE.Vector3, hurt: (amount: number) => void): WaveUpdate {
     let started = 0;
     let completed = 0;
-    if (this.waveActive && this.list.length === 0) {
-      this.waveActive = false;
-      this.wait = WAVE_CONFIG.intermissionSeconds;
-      completed = this.wave;
-    }
-    if (!this.waveActive) {
-      this.wait -= dt;
-      if (this.wait <= 0) {
-        const nextWave = this.wave + 1;
-        this.wave = nextWave;
-        if (this.spawnWave() > 0) {
-          started = nextWave;
-          this.waveActive = true;
-          this.wait = WAVE_CONFIG.intermissionSeconds;
-        } else {
-          this.wave = nextWave - 1;
-          this.wait = 1;
-        }
+    if (this.cycle.phase === 'active') {
+      // Completion starts a fresh, full intermission on the following simulation tick.
+      completed = this.cycle.completeWave(this.list.length);
+    } else if (this.cycle.advanceIntermission(dt)) {
+      const nextWave = this.cycle.wave + 1;
+      if (this.spawnWave(nextWave) > 0) {
+        started = this.cycle.startNextWave();
+      } else {
+        this.cycle.retryAfter(1);
       }
     }
 
@@ -149,9 +141,7 @@ export class EnemySystem {
       this.discard(i);
     }
     this.projectiles.clear();
-    this.wave = 0;
-    this.wait = WAVE_CONFIG.intermissionSeconds;
-    this.waveActive = false;
+    this.cycle.reset();
     this.nextId = 1;
     this.random = makeRandom(11);
     this.totalDefeated = 0;
@@ -175,8 +165,8 @@ export class EnemySystem {
     if (targetIndex >= 0) this.targets.splice(targetIndex, 1);
   }
 
-  private spawnWave() {
-    const kinds = createWaveComposition(this.wave, WAVE_CONFIG.maxEnemiesPerWave);
+  private spawnWave(wave: number) {
+    const kinds = createWaveComposition(wave, WAVE_CONFIG.maxEnemiesPerWave);
     let spawned = 0;
     for (const kind of kinds) {
       const position = this.findSpawnPosition();
