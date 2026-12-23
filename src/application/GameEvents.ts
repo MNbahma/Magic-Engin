@@ -1,4 +1,4 @@
-import type { GamePhase } from './GameState';
+import type { GamePhase } from '../core/GameState';
 
 export interface GameEvents {
   stateChanged: { previous: GamePhase; current: GamePhase };

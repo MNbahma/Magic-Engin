@@ -1,7 +1,7 @@
 import type { Spell } from '../../domain/magic/combine';
 import { ELEMENTS, type ElementDef } from '../../domain/magic/elements';
 import { MAX_ELEMENTS } from '../../domain/magic/SpellQueue';
-import type { GamePhase } from '../../application/GameState';
+import type { GamePhase } from '../../core/GameState';
 import type { Upgrade } from '../../domain/progression/ProgressionSystem';
 import type { PerformanceSnapshot } from '../../infrastructure/diagnostics/PerformanceMonitor';
 

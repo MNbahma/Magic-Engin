@@ -12,7 +12,7 @@ import { SceneManager } from '../presentation/scene/SceneManager';
 import { InputManager } from '../infrastructure/browser/InputManager';
 import { EventBus } from '../core/EventBus';
 import type { GameEvents } from './GameEvents';
-import { GameState, type GamePhase } from './GameState';
+import { GameState, type GamePhase } from '../core/GameState';
 import { FixedStepClock } from '../core/FixedStepClock';
 import { ENGINE_CONFIG, WAVE_CONFIG } from '../core/GameConfig';
 import { SettingsStore } from '../infrastructure/persistence/SettingsStore';

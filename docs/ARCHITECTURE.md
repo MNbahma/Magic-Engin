@@ -9,11 +9,11 @@ src/
   application/
     Game.ts                 # composition root and frame orchestration
     GameEvents.ts
-    GameState.ts
   core/
     EventBus.ts
     FixedStepClock.ts
     GameConfig.ts
+    GameState.ts
   domain/
     combat/                 # deterministic damage rules
     enemies/                # AI decisions and wave composition
@@ -44,8 +44,8 @@ src/
 ## Dependency rules
 
 1. **Domain is framework-independent.** Domain modules may use other domain modules and shared pure utilities. They must not import Three.js, Rapier, browser globals, presentation modules, or runtime systems.
-2. **Systems implement domain rules at runtime.** Systems may depend on domain, core, infrastructure and shared contracts. They must not import the application composition root or another system's implementation merely to reach its internal data.
-3. **Presentation renders state.** Presentation may use Three.js and domain types/configuration. It must not import runtime system implementations.
+2. **Systems implement domain rules at runtime.** Systems may depend on domain, core, infrastructure and shared contracts. Runtime actor controllers may consume presentation primitives, but presentation never imports runtime-system implementations. Systems must not import the application composition root or another system's implementation merely to reach its internal data.
+3. **Presentation renders state.** Presentation may use Three.js, domain types and core contracts. It must not import the application composition root or runtime system implementations.
 4. **Infrastructure owns external resources.** Browser events, Rapier world state, storage and diagnostics stay behind infrastructure modules. Infrastructure must not import application, systems or presentation.
 5. **Application composes the product.** Only `application/Game.ts` wires the full runtime together. Feature rules and low-level rendering details do not belong there.
 

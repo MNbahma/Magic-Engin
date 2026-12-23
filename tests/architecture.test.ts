@@ -39,3 +39,29 @@ test('enemy and magic runtime systems share a combat contract instead of importi
   assert.doesNotMatch(enemies, /CastingSystem/);
   assert.match(contract, /export type CombatTarget/);
 });
+
+
+test('presentation and infrastructure do not depend on application or runtime-system implementations', async () => {
+  const presentationModules = [
+    'src/presentation/actors/WizardModel.ts',
+    'src/presentation/camera/CameraController.ts',
+    'src/presentation/effects/ElementOrbs.ts',
+    'src/presentation/scene/SceneManager.ts',
+    'src/presentation/ui/Hud.ts',
+  ];
+  const infrastructureModules = [
+    'src/infrastructure/browser/InputManager.ts',
+    'src/infrastructure/diagnostics/PerformanceMonitor.ts',
+    'src/infrastructure/persistence/SaveSystem.ts',
+    'src/infrastructure/persistence/SettingsStore.ts',
+    'src/infrastructure/physics/PhysicsSystem.ts',
+  ];
+  for (const path of [...presentationModules, ...infrastructureModules]) {
+    const source = await read(path);
+    assert.doesNotMatch(
+      source,
+      /from\s+['"][^'"]*(?:application|systems)\//,
+      path,
+    );
+  }
+});
