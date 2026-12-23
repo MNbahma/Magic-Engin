@@ -11,7 +11,7 @@ const LATE_WAVE_PROFILES: readonly (Record<Kind, number>)[] = [
 
 function allocate(allocation: Allocation[], limit: number) {
   const total = allocation.reduce((sum, item) => sum + item.desired, 0);
-  if (total <= limit) {
+  if (total <= limit && allocation.every((item) => Number.isInteger(item.desired))) {
     for (const item of allocation) item.count = item.desired;
     return;
   }
