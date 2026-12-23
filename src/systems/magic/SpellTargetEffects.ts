@@ -2,7 +2,8 @@ import { applyHitPointDelta, resolveDamage } from '../../domain/combat/DamageSys
 import { StatusEffectLedger } from '../../domain/combat/StatusEffectLedger';
 import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
-import { affect, FRIENDLY_FIRE, inside, tick, type Surface } from '../../domain/magic/interactions';
+import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
+import { createWaterKnockback } from '../../domain/magic/ElementalRules';
 import type { Surfaces } from './Surfaces';
 
 export interface TargetSpellEffect {
@@ -10,28 +11,18 @@ export interface TargetSpellEffect {
   heal: number;
   ids: readonly string[];
 }
-
 type Point = { x: number; z: number };
 
-/**
- * Applies spell rules to combat targets.
- * Status timing is deterministic and independent of the renderer's frame rate.
- */
+/** Applies spell rules with deterministic status timing and controlled fire spread. */
 export class SpellTargetEffects {
   onTargetDamage: (target: CombatTarget, amount: number, defeated: boolean) => void = () => {};
   private readonly timedStatuses = new StatusEffectLedger();
+  private readonly burnSpreadTimers = new Map<number, number>();
 
   constructor(private readonly targets: CombatTarget[]) {}
 
-  applyChannel(
-    origin: Point,
-    direction: Point,
-    length: number,
-    shape: 'beam' | 'cone',
-    spell: TargetSpellEffect,
-    power: number,
-    dt: number,
-  ) {
+  applyChannel(origin: Point, direction: Point, length: number, shape: 'beam' | 'cone',
+    spell: TargetSpellEffect, power: number, dt: number) {
     for (const target of this.targets) {
       const dx = target.x - origin.x;
       const dz = target.z - origin.z;
@@ -43,6 +34,7 @@ export class SpellTargetEffects {
         : projection >= 0 && projection <= length + 0.65 && (distance < 1e-8 || projection / distance > 0.83);
       if (!touched) continue;
       this.applySpellDamage(target, spell.damage * power * 1.2 * dt, spell.ids);
+      if (spell.ids.includes('water')) this.applyWaterImpulse(target, origin, power);
     }
   }
 
@@ -50,14 +42,15 @@ export class SpellTargetEffects {
     for (const target of this.targets) {
       if (Math.hypot(target.x - at.x, target.z - at.z) > radius + 0.5) continue;
       this.applySpellDamage(target, spell.damage * power * scale, spell.ids);
+      if (spell.ids.includes('water')) this.applyWaterImpulse(target, at, power * scale);
     }
   }
 
   applyConduct(pool: Surface, spell: TargetSpellEffect, scale: number, power: number) {
     for (const target of this.targets) {
-      if (inside(pool, target.x, target.z)) {
-        this.applySpellDamage(target, spell.damage * power * scale, spell.ids);
-      }
+      if (!inside(pool, target.x, target.z)) continue;
+      this.applySpellDamage(target, spell.damage * power * scale, spell.ids);
+      if (spell.ids.includes('water')) this.applyWaterImpulse(target, pool, power * scale);
     }
   }
 
@@ -70,24 +63,34 @@ export class SpellTargetEffects {
     });
 
     for (const target of this.targets) {
+      if (surfaces.burningAt(target.x, target.z) && target.hp > 0) {
+        target.status.burning = Math.max(target.status.burning, FIRE_RULES.surfaceContactRefreshSeconds);
+      }
       if (surfaces.wetAt(target.x, target.z)) {
         target.status.wet = Math.max(target.status.wet, 0.2);
         target.status.burning = 0;
       }
+    }
+
+    this.advanceFireSpread(dt);
+    for (const target of this.targets) {
       const burn = tick(target.status, dt);
       if (burn && this.canAffect(target)) this.damage(target, burn);
       const { frozen, burning, wet } = target.status;
       target.body.material.color.set(frozen > 0 ? 0xbfeaff : burning > 0 ? 0xff6a2b :
         wet > 0 ? 0x4d7fc4 : target.color);
+      if (target.hp <= 0) this.burnSpreadTimers.delete(target.id);
     }
   }
 
   reset() {
     this.timedStatuses.clear();
+    this.burnSpreadTimers.clear();
     for (const target of this.targets) {
       target.hp = target.max;
       target.status = { wet: 0, burning: 0, frozen: 0 };
       target.stun = target.root = target.push = target.calm = 0;
+      delete target.knockback;
       target.bar.scale.x = 1;
       target.body.material.color.set(target.color);
     }
@@ -95,6 +98,67 @@ export class SpellTargetEffects {
 
   getBleedingStacks(targetId: number) {
     return this.timedStatuses.getBleedingStacks(targetId);
+  }
+
+  private advanceFireSpread(dt: number) {
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    const sources = this.targets.filter((target) =>
+      target.faction === 'enemy' && target.hp > 0 && target.status.burning > 0 && target.status.wet <= 0);
+
+    for (const source of sources) {
+      const elapsed = (this.burnSpreadTimers.get(source.id) ?? 0) + dt;
+      if (elapsed < FIRE_RULES.spreadIntervalSeconds) {
+        this.burnSpreadTimers.set(source.id, elapsed);
+        continue;
+      }
+      this.burnSpreadTimers.set(source.id, elapsed % FIRE_RULES.spreadIntervalSeconds);
+      let nearest: CombatTarget | null = null;
+      let nearestDistance = FIRE_RULES.spreadRadius * FIRE_RULES.spreadRadius;
+      for (const candidate of this.targets) {
+        if (candidate === source || candidate.faction !== 'enemy' || candidate.hp <= 0 ||
+            candidate.status.wet > 0 || candidate.status.burning > 0) continue;
+        const dx = candidate.x - source.x;
+        const dz = candidate.z - source.z;
+        const squared = dx * dx + dz * dz;
+        if (squared <= nearestDistance) {
+          nearest = candidate;
+          nearestDistance = squared;
+        }
+      }
+      if (nearest) {
+        nearest.status.burning = FIRE_RULES.burnDurationSeconds;
+        this.burnSpreadTimers.set(nearest.id, 0);
+      }
+    }
+
+    for (const targetId of [...this.burnSpreadTimers.keys()]) {
+      const target = this.targets.find((item) => item.id === targetId);
+      if (!target || target.hp <= 0 || target.status.burning <= 0 || target.status.wet > 0) {
+        this.burnSpreadTimers.delete(targetId);
+      }
+    }
+  }
+
+  private applyWaterImpulse(target: CombatTarget, origin: Point, power: number) {
+    if (target.faction !== 'enemy' || target.hp <= 0) return;
+    const impulse = createWaterKnockback(target, origin, power);
+    if (!impulse) return;
+    const previous = target.knockback;
+    if (previous && previous.remaining > 0) {
+      const x = previous.x * previous.speed + impulse.x * impulse.speed;
+      const z = previous.z * previous.speed + impulse.z * impulse.speed;
+      const length = Math.hypot(x, z);
+      if (length > 1e-5) {
+        target.knockback = {
+          x: x / length,
+          z: z / length,
+          speed: Math.min(WATER_RULES.knockbackSpeed * 1.25, length),
+          remaining: Math.max(previous.remaining, impulse.remaining),
+        };
+        return;
+      }
+    }
+    target.knockback = impulse;
   }
 
   private applySpellDamage(target: CombatTarget, amount: number, ids: readonly string[]) {
@@ -118,7 +182,11 @@ export class SpellTargetEffects {
     const result = applyHitPointDelta(target.hp, target.max, resolvedAmount);
     target.hp = result.value;
     if (!target.dummy && result.delta > 0) this.onTargetDamage(target, result.delta, result.defeated);
-    if (target.hp <= 0) this.timedStatuses.removeTarget(target.id);
+    if (target.hp <= 0) {
+      this.timedStatuses.removeTarget(target.id);
+      this.burnSpreadTimers.delete(target.id);
+      delete target.knockback;
+    }
     if (target.hp <= 0 && target.dummy) target.hp = target.max;
     target.bar.scale.x = Math.max(0.02, target.hp / target.max);
   }
