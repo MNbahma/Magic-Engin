@@ -140,7 +140,7 @@ Implement the loop in this order so each layer has a testable purpose:
 1. **Combat semantics (initial fix complete):** separate target damage from player healing and add regression tests; expand to integration cases.
 2. **Wave lifecycle:** make spawn, active combat, clear, regroup, reward, and next-wave transitions explicit.
 3. **Run completion:** implement the Wave 10 boss completion path and make the existing Victory phase reachable; keep defeat/restart reliable.
-4. **Difficulty director:** replace the post-Wave-6 composition plateau with a threat-budget model and bounded scaling.
+4. **Difficulty director (first pass complete):** replace the post-Wave-6 composition plateau with rotating late-wave profiles and bounded, separate stat scaling. A full threat-budget model and balance playtests remain.
 5. **Enemy roles:** improve role-specific behavior and encounter composition before adding many new enemy types.
 6. **Reward draft:** remove the predictable cycle, validate choices, and add tests for caps and selection.
 7. **Persistence:** make saved progression purposeful and verify it survives reloads.
@@ -180,5 +180,7 @@ The following first-pass core fixes are recorded on the `design/core-gameplay-lo
 - **Damage/healing regression:** channel and burst target damage no longer subtract the player's healing amount; non-positive values are rejected at the target-damage boundary. Regression tests cover mixed damage/healing, healing-only bursts, and channel damage.
 - **Explicit wave lifecycle:** `WaveCycle` now owns the opening intermission, active-wave state, completion, full post-wave intermission, retry delay after failed spawning, and reset. `EnemySystem` delegates wave transitions to it rather than maintaining separate wave/wait/active flags.
 - **Lifecycle tests:** cover initial delay, single-start behavior, completion only after enemies are gone, full intermission after clear, retry delays, invalid frame deltas, and reset.
+- **Late-wave difficulty:** Waves 7–10 rotate four distinct melee/ranged/heavy compositions under the same concurrency cap. Enemy HP, damage, and speed now scale at separate bounded rates beginning after Wave 3; all values remain provisional pending playtests.
+- **Allocation safety:** fractional compositions are rounded to the hard cap, including smaller caps, so wave generation cannot accidentally exceed the configured concurrency limit.
 
 This does **not** yet implement the final boss, ten-wave victory condition, threat-budget scaling, elite encounters, or browser/Rapier end-to-end coverage. Those remain explicit work items; a passing unit-test/build pipeline is not a substitute for in-browser playtesting.
