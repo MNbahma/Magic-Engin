@@ -2,7 +2,7 @@ import { applyHitPointDelta, resolveDamage } from '../../domain/combat/DamageSys
 import { StatusEffectLedger } from '../../domain/combat/StatusEffectLedger';
 import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
-import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
+import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, refreshSurfaceContact, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
 import { createWaterKnockback, EARTH_RULES, LIGHTNING_RULES } from '../../domain/magic/ElementalRules';
 import type { Surfaces } from './Surfaces';
 
@@ -71,12 +71,11 @@ export class SpellTargetEffects {
     });
 
     for (const target of this.targets) {
-      if (surfaces.burningAt(target.x, target.z) && target.hp > 0) {
-        target.status.burning = Math.max(target.status.burning, FIRE_RULES.surfaceContactRefreshSeconds);
-      }
-      if (surfaces.wetAt(target.x, target.z)) {
-        target.status.wet = Math.max(target.status.wet, 0.2);
-        target.status.burning = 0;
+      if (target.hp > 0) {
+        refreshSurfaceContact(target.status, {
+          water: surfaces.wetAt(target.x, target.z),
+          fire: surfaces.burningAt(target.x, target.z),
+        });
       }
     }
 
