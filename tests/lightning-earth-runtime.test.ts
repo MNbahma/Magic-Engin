@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import { EARTH_RULES, LIGHTNING_RULES } from '../src/domain/magic/ElementalRules';
+import { noStatus } from '../src/domain/magic/interactions';
+import { SpellTargetEffects } from '../src/systems/magic/SpellTargetEffects';
+import { Surfaces } from '../src/systems/magic/Surfaces';
+import type { CombatTarget } from '../src/systems/combat/CombatTarget';
+import type { PhysicsSystem } from '../src/infrastructure/physics/PhysicsSystem';
+
+let nextId = 100;
+function target(x: number, z = 0, faction: 'enemy' | 'neutral' | 'undead' = 'enemy'): CombatTarget {
+  return {
+    id: nextId++,
+    faction,
+    x,
+    z,
+    hp: 100,
+    max: 100,
+    dummy: faction === 'neutral',
+    color: 0xffffff,
+    status: noStatus(),
+    resist: {},
+    stun: 0,
+    root: 0,
+    push: 0,
+    calm: 0,
+    body: { material: { color: { set() {} } } },
+    bar: { scale: { x: 1 } },
+  } as unknown as CombatTarget;
+}
+
+test('lightning jumps to at most two nearest enemies with bounded damage falloff', () => {
+  const first = target(0);
+  const second = target(2);
+  const third = target(4);
+  const fourth = target(6);
+  const effects = new SpellTargetEffects([first, second, third, fourth]);
+
+  effects.applyBurst({ x: 0, z: 0 }, 0.1, { damage: 10, heal: 0, ids: ['lightning'] }, 1, 1);
+
+  assert.equal(first.hp, 90);
+  assert.ok(Math.abs(second.hp - 94.5) < 1e-8);
+  assert.ok(Math.abs(third.hp - 96.975) < 1e-8);
+  assert.equal(fourth.hp, 100);
+  assert.equal(second.stun, 0.5);
+  assert.equal(third.stun, 0.5);
+  assert.equal(LIGHTNING_RULES.maximumJumps, 2);
+});
+
+test('lightning chains skip neutral and allied targets and prefer the nearest hostile', () => {
+  const primary = target(0);
+  const dummy = target(1, 0, 'neutral');
+  const ally = target(1.2, 0, 'undead');
+  const nearestEnemy = target(2.1);
+  const nextEnemy = target(4.2);
+  const effects = new SpellTargetEffects([primary, dummy, ally, nearestEnemy, nextEnemy]);
+
+  effects.applyBurst({ x: 0, z: 0 }, 0.1, { damage: 10, heal: 0, ids: ['lightning'] }, 1, 1);
+
+  assert.equal(dummy.hp, 100);
+  assert.equal(ally.hp, 100);
+  assert.ok(nearestEnemy.hp < 100);
+  assert.ok(nextEnemy.hp < 100);
+});
+
+test('wet targets take double lightning damage on a direct hit and on an arc', () => {
+  const primary = target(0);
+  const wetArcTarget = target(2);
+  wetArcTarget.status.wet = 2;
+  const effects = new SpellTargetEffects([primary, wetArcTarget]);
+
+  effects.applyBurst({ x: 0, z: 0 }, 0.1, { damage: 10, heal: 0, ids: ['lightning'] }, 1, 1);
+
+  assert.equal(primary.hp, 90);
+  assert.ok(Math.abs(wetArcTarget.hp - 89) < 1e-8);
+});
+
+test('earth impact staggers enemies and deals increased damage to frozen targets', () => {
+  const frozen = target(0);
+  frozen.status.frozen = 2;
+  const effects = new SpellTargetEffects([frozen]);
+
+  effects.applyBurst({ x: 0, z: 0 }, 1, { damage: 10, heal: 0, ids: ['earth'] }, 1, 1);
+
+  assert.equal(frozen.hp, 85);
+  assert.equal(frozen.status.frozen, 0);
+  assert.equal(frozen.root, EARTH_RULES.staggerSeconds);
+});
+
+test('earth stagger does not root neutral training dummies', () => {
+  const dummy = target(0, 0, 'neutral');
+  const effects = new SpellTargetEffects([dummy]);
+
+  effects.applyBurst({ x: 0, z: 0 }, 1, { damage: 10, heal: 0, ids: ['earth'] }, 1, 1);
+
+  assert.equal(dummy.root, 0);
+});
+
+test('earth barricades create real physics colliders, stay capped and expire cleanly', () => {
+  let created = 0;
+  let removed = 0;
+  const physics = {
+    addWall: () => {
+      created++;
+      let active = true;
+      return () => {
+        if (!active) return;
+        active = false;
+        removed++;
+      };
+    },
+  } as unknown as PhysicsSystem;
+  const surfaces = new Surfaces(physics);
+
+  for (let i = 0; i < EARTH_RULES.maximumWalls + 2; i++) {
+    surfaces.wall(new THREE.Vector3(i, 0, 8), new THREE.Vector3(0, 0, 0));
+  }
+  assert.equal(created, EARTH_RULES.maximumWalls + 2);
+  assert.equal(surfaces.earthWallCount, EARTH_RULES.maximumWalls);
+  assert.equal(removed, 2);
+
+  surfaces.update(EARTH_RULES.wallDurationSeconds + 0.1);
+  assert.equal(surfaces.earthWallCount, 0);
+  assert.equal(removed, created);
+
+  surfaces.dispose();
+  surfaces.dispose();
+  assert.equal(removed, created);
+});
