@@ -32,6 +32,8 @@ export interface EnemyStats {
 export interface ThinkContext {
   /** Undefined means not checked this tick. Ranged enemies only begin/finish shots with line of sight. */
   hasLineOfSight?: boolean;
+  /** False places the enemy in a support/hold position instead of starting another attack cycle. */
+  canAttack?: boolean;
 }
 
 export interface ThinkAction {
@@ -135,6 +137,20 @@ export function think(
   }
 
   if (brain.state !== 'chase') return action;
+
+  if (context.canAttack === false) {
+    if (kind === 'ranged') {
+      if (targetDistance < 7.2) action.move = -1;
+      else if (targetDistance > 8.4) action.move = 0.65;
+      action.strafe = orbit;
+    } else {
+      const preferredDistance = kind === 'heavy' ? 4.6 : 3.5;
+      if (targetDistance < preferredDistance - 0.35) action.move = -1;
+      else if (targetDistance > preferredDistance + 0.4) action.move = 0.65;
+      action.strafe = orbit * (kind === 'heavy' ? 0.12 : 0.8);
+    }
+    return action;
+  }
 
   if (kind === 'ranged') {
     if (targetDistance < 5.5) {
