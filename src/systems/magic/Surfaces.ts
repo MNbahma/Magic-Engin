@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 import { FIRE_RULES, WATER_RULES, inside, reactSurface, type Surface } from '../../domain/magic/interactions';
+import { EARTH_RULES } from '../../domain/magic/ElementalRules';
 
 type Disc = THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial>;
 type WaterPool = Surface & { mesh: Disc; age: number; targetRadius: number };
@@ -21,6 +22,7 @@ export class Surfaces {
   constructor(private physics: PhysicsSystem) { this.addPond(); }
   get waterPoolCount() { return this.pools.length; }
   get firePatchCount() { return this.firePatches.length; }
+  get earthWallCount() { return this.walls.length; }
 
   private addPond() { this.addWater(-5, -5, 2.2, Infinity, false); }
 
@@ -141,8 +143,8 @@ export class Surfaces {
     mesh.castShadow = true;
     this.group.add(mesh);
     const remove = this.physics.addWall({ x, y: 1, z }, { x: 1.5, y: 1, z: 0.3 }, yaw);
-    this.walls.push({ mesh, life: 6, remove });
-    while (this.walls.length > 8) this.removeWall(0);
+    this.walls.push({ mesh, life: EARTH_RULES.wallDurationSeconds, remove });
+    while (this.walls.length > EARTH_RULES.maximumWalls) this.removeWall(0);
     return true;
   }
 
