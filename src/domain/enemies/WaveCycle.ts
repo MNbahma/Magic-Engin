@@ -39,7 +39,7 @@ export class WaveCycle {
 
   /** Completes the active wave only after every tracked enemy has been removed. */
   completeWave(activeEnemies: number) {
-    if (this.currentPhase !== 'active' || !Number.isFinite(activeEnemies) || activeEnemies > 0) return 0;
+    if (this.currentPhase !== 'active' || !Number.isFinite(activeEnemies) || activeEnemies !== 0) return 0;
     this.currentPhase = 'intermission';
     this.remaining = this.intermissionDuration;
     return this.currentWave;
