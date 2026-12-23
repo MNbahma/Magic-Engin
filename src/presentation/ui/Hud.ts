@@ -90,14 +90,69 @@ export class Hud {
     this.overlay.style.display = 'flex';
   }
 
-  showRewardChoices(choices: readonly Upgrade[]) {
-    this.showOverlay('پاداش موج', [
-      ...choices.map((choice, index) => `${index + 1}. ${choice.title}: ${choice.description}`),
-      'برای انتخاب، کلید ۱، ۲ یا ۳ را بزن.',
-    ]);
+  showRewardChoices(choices: readonly Upgrade[], onSelect: (index: number) => void) {
+    this.overlay.replaceChildren();
+    this.overlay.setAttribute('role', 'dialog');
+    this.overlay.setAttribute('aria-modal', 'true');
+
+    const heading = document.createElement('h2');
+    heading.textContent = 'پاداش موج';
+    heading.style.margin = '0';
+    this.overlay.append(heading);
+
+    const hint = document.createElement('p');
+    hint.textContent = 'یک ارتقا انتخاب کن تا موج بعدی آغاز شود.';
+    hint.style.margin = '0 0 8px';
+    this.overlay.append(hint);
+
+    const options = document.createElement('div');
+    Object.assign(options.style, {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '10px',
+      width: 'min(520px, 100%)',
+    });
+
+    choices.forEach((choice, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = `${index + 1}. ${choice.title} — ${choice.description}`;
+      button.setAttribute('aria-label', `${choice.title}. ${choice.description}`);
+      Object.assign(button.style, {
+        width: '100%',
+        padding: '14px 16px',
+        border: '1px solid #a88b58',
+        borderRadius: '8px',
+        background: '#241d35',
+        color: '#f5ead5',
+        font: 'inherit',
+        fontSize: '15px',
+        lineHeight: '1.6',
+        textAlign: 'right',
+        cursor: 'pointer',
+        pointerEvents: 'auto',
+      });
+      button.addEventListener('click', () => onSelect(index), { once: true });
+      options.append(button);
+    });
+
+    this.overlay.append(options);
+    const keyboardHint = document.createElement('p');
+    keyboardHint.textContent = choices.length
+      ? `یا برای انتخاب از کلیدهای ۱ تا ${choices.length} استفاده کن.`
+      : '';
+    keyboardHint.style.margin = '8px 0 0';
+    this.overlay.append(keyboardHint);
+    this.overlay.style.pointerEvents = 'auto';
+    this.overlay.style.display = 'flex';
   }
 
-  hideOverlay() { this.overlay.style.display = 'none'; }
+  hideOverlay() {
+    this.overlay.style.display = 'none';
+    this.overlay.style.pointerEvents = 'none';
+    this.overlay.removeAttribute('role');
+    this.overlay.removeAttribute('aria-modal');
+  }
 
   dispose() {
     this.overlay.remove();
