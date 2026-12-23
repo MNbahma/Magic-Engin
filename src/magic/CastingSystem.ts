@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import { strike } from '../enemies/enemyAI';
-import type { Target } from '../enemies/EnemySystem';
+import type { CombatTarget as Target } from '../combat/CombatTarget';
 import type { InputManager } from '../core/InputManager';
 import type { PhysicsSystem } from '../physics/PhysicsSystem';
-import { applyHitPointDelta, resolveDamage } from '../combat/DamageSystem';
 import { backlashChance, blend, makeRandom, Vitals } from './casting';
 import { resolveSpell, type Spell } from './combine';
 import { affect, FRIENDLY_FIRE, inside, noStatus, tick } from './interactions';
+import { SpellTargetEffects } from './SpellTargetEffects';
+import { SpellVisualPool, type SpellOrb } from './SpellVisualPool';
 import type { SpellQueue } from './SpellQueue';
 import { Surfaces } from './Surfaces';
 
 type Cast = Spell & { color: number };
-type Orb = THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
+type Orb = SpellOrb;
 type Kind = 'aim' | 'ground' | 'self' | 'burst';
 
 const glow = (color: number, opacity: number) =>
@@ -31,14 +31,14 @@ export class CastingSystem {
   private shots: { mesh: Orb; dir: THREE.Vector3; spell: Cast; life: number }[] = [];
   private flashes: { mesh: Orb; age: number; radius: number }[] = [];
   private zones: { mesh: Orb; spell: Cast; time: number; tick: number }[] = [];
-  private free: Orb[] = [];
-  private sphere = new THREE.SphereGeometry(1, 16, 12);
+  private visuals: SpellVisualPool;
+  private targetEffects: SpellTargetEffects;
   private beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.12, 0.12, 1, 8).translate(0, 0.5, 0).rotateX(Math.PI / 2), glow(0xffffff, 0.8));
   private cone = new THREE.Mesh(
     new THREE.ConeGeometry(3, 5, 24, 1, true).translate(0, -2.5, 0).rotateX(-Math.PI / 2), glow(0xffffff, 0.3));
-  private dome = new THREE.Mesh(this.sphere, glow(0xf2c94c, 0.25));
-  readonly dummies: Target[] = [[-5, -5], [-7, -1], [-1, -7]].map(([x, z], index) => {
+  private dome = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), glow(0xf2c94c, 0.25));
+  readonly targets: Target[] = [[-5, -5], [-7, -1], [-1, -7]].map(([x, z], index) => {
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 1.8), new THREE.MeshStandardMaterial({ color: 0xc79a5b }));
     const bar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.12), new THREE.MeshBasicMaterial({ color: 0xe0475b }));
     body.position.set(x, 0.9, z);
@@ -53,10 +53,14 @@ export class CastingSystem {
   private disposed = false;
 
   constructor(private physics: PhysicsSystem, private self: unknown) {
+    this.visuals = new SpellVisualPool(this.group);
+    this.targetEffects = new SpellTargetEffects(this.targets);
+    this.targetEffects.onTargetDamage = (target, amount, defeated) =>
+      this.onTargetDamage(target, amount, defeated);
     this.dome.scale.setScalar(1.4);
     this.surfaces = new Surfaces(physics);
     this.group.add(this.beam, this.cone, this.dome, this.surfaces.group);
-    for (const dummy of this.dummies) {
+    for (const dummy of this.targets) {
       this.group.add(dummy.body);
       physics.addCylinder({ x: dummy.x, y: 0.9, z: dummy.z }, 0.9, 0.45);
     }
@@ -162,28 +166,15 @@ export class CastingSystem {
     if (this.beam.visible) this.beam.scale.z = length;
     else this.cone.scale.z = length / 5;
     const end = shape.position.clone().addScaledVector(direction, length);
-    for (const target of this.dummies) {
-      const dx = target.x - shape.position.x, dz = target.z - shape.position.z;
-      const distance = Math.hypot(dx, dz);
-      const projection = dx * direction.x + dz * direction.z;
-      const lateral = Math.abs(dx * direction.z - dz * direction.x);
-      const touched = this.beam.visible
-        ? projection >= 0 && projection <= length + 0.65 && lateral <= 0.9
-        : projection >= 0 && projection <= length + 0.65 && (distance < 1e-8 || projection / distance > 0.83);
-      if (touched) this.damage(target,
-        (spell.damage - spell.heal) * this.spellPowerMultiplier * 1.2 * dt *
-        affect(target.status, spell.ids) * strike(target, spell.ids));
-    }
+    this.targetEffects.applyChannel(
+      shape.position, direction, length, this.beam.visible ? 'beam' : 'cone',
+      spell, this.spellPowerMultiplier, dt,
+    );
     this.conduct(this.beam.visible ? end : shape.position.clone().addScaledVector(direction, 3), 0.8, spell, dt, player);
   }
 
   private burst(at: THREE.Vector3, radius: number, spell: Cast, scale: number, player: THREE.Vector3) {
-    for (const target of this.dummies) {
-      if (Math.hypot(target.x - at.x, target.z - at.z) <= radius + 0.5) {
-        this.damage(target, (spell.damage - spell.heal) * this.spellPowerMultiplier * scale *
-          affect(target.status, spell.ids) * strike(target, spell.ids));
-      }
-    }
+    this.targetEffects.applyBurst(at, radius, spell, scale, this.spellPowerMultiplier);
     if (Math.hypot(player.x - at.x, player.z - at.z) <= radius) this.vitals.heal(spell.heal * scale);
     if (FRIENDLY_FIRE && at !== player && Math.hypot(player.x - at.x, player.z - at.z) <= radius) {
       this.vitals.hurt(Math.max(0, spell.damage - spell.heal) * this.spellPowerMultiplier * 0.3 * scale);
@@ -198,10 +189,7 @@ export class CastingSystem {
 
   private conduct(at: THREE.Vector3, radius: number, spell: Cast, scale: number, player: THREE.Vector3) {
     for (const pool of this.surfaces.impact(at, radius, spell.ids)) {
-      for (const target of this.dummies) {
-        if (inside(pool, target.x, target.z)) this.damage(target,
-          spell.damage * this.spellPowerMultiplier * scale * strike(target, spell.ids));
-      }
+      this.targetEffects.applyConduct(pool, spell, scale, this.spellPowerMultiplier);
       if (FRIENDLY_FIRE && inside(pool, player.x, player.z)) {
         this.vitals.hurt(spell.damage * this.spellPowerMultiplier * 0.5 * scale);
       }
@@ -210,32 +198,12 @@ export class CastingSystem {
 
   private react(dt: number, player: THREE.Vector3) {
     this.surfaces.update(dt);
-    for (const target of this.dummies) {
-      if (this.surfaces.wetAt(target.x, target.z)) {
-        target.status.wet = Math.max(target.status.wet, 0.2);
-        target.status.burning = 0;
-      }
-      const burn = tick(target.status, dt);
-      if (burn) this.damage(target, burn);
-      const { frozen, burning, wet } = target.status;
-      target.body.material.color.set(frozen > 0 ? 0xbfeaff : burning > 0 ? 0xff6a2b :
-        wet > 0 ? 0x4d7fc4 : target.color);
-    }
+    this.targetEffects.update(dt, this.surfaces);
     if (this.surfaces.wetAt(player.x, player.z)) {
       this.status.wet = Math.max(this.status.wet, 0.2);
       this.status.burning = 0;
     }
     this.vitals.hurt(tick(this.status, dt));
-  }
-
-  private damage(target: Target, amount: number) {
-    if (!Number.isFinite(amount) || (!target.dummy && target.hp <= 0)) return;
-    const resolvedAmount = amount > 0 ? resolveDamage({ amount }) : amount;
-    const result = applyHitPointDelta(target.hp, target.max, resolvedAmount);
-    target.hp = result.value;
-    if (!target.dummy && result.delta > 0) this.onTargetDamage(target, result.delta, result.defeated);
-    if (target.hp <= 0 && target.dummy) target.hp = target.max;
-    target.bar.scale.x = Math.max(0.02, target.hp / target.max);
   }
 
   private direction(from: THREE.Vector3, to: THREE.Vector3) {
@@ -245,16 +213,10 @@ export class CastingSystem {
     return aim.clone().sub(player).clampLength(0, 10).add(player).setY(0.5);
   }
   private take(color: number, opacity: number) {
-    const mesh = this.free.pop() ?? new THREE.Mesh(this.sphere, glow(color, opacity));
-    mesh.material.color.set(color);
-    mesh.material.opacity = opacity;
-    this.group.add(mesh);
-    return mesh;
+    return this.visuals.take(color, opacity);
   }
   private drop(mesh: Orb) {
-    this.group.remove(mesh);
-    if (this.free.length < 64) this.free.push(mesh);
-    else mesh.material.dispose();
+    this.visuals.drop(mesh);
   }
 
   private clearTransientEffects(restoreTerrain = true) {
@@ -269,13 +231,7 @@ export class CastingSystem {
     if (restoreTerrain) this.surfaces.reset();
     else this.surfaces.clear();
     this.status = noStatus();
-    for (const target of this.dummies) {
-      target.hp = target.max;
-      target.status = noStatus();
-      target.stun = target.root = target.push = target.calm = 0;
-      target.bar.scale.x = 1;
-      target.body.material.color.set(target.color);
-    }
+    this.targetEffects.reset();
   }
 
   respawn() {
@@ -299,15 +255,15 @@ export class CastingSystem {
   dispose() {
     if (this.disposed) return;
     this.clearTransientEffects(false);
-    for (const mesh of this.free.splice(0)) mesh.material.dispose();
+    this.visuals.dispose();
     this.surfaces.dispose();
-    this.sphere.dispose();
+    this.dome.geometry.dispose();
     this.beam.geometry.dispose();
     this.beam.material.dispose();
     this.cone.geometry.dispose();
     this.cone.material.dispose();
     this.dome.material.dispose();
-    for (const dummy of this.dummies) {
+    for (const dummy of this.targets) {
       dummy.body.geometry.dispose();
       dummy.body.material.dispose();
       dummy.bar.geometry.dispose();

@@ -1,19 +1,16 @@
 import * as THREE from 'three';
 import { makeRandom } from '../magic/casting';
-import { noStatus, type Status } from '../magic/interactions';
+import { noStatus } from '../magic/interactions';
 import type { PhysicsSystem } from '../physics/PhysicsSystem';
 import { WAVE_CONFIG } from '../core/GameConfig';
-import { STATS, think, type Brain, type Kind, type Reactor } from './enemyAI';
-import { distanceSquaredPointToSegment2D } from '../math/geometry';
+import { STATS, think, type Brain, type Kind } from './enemyAI';
 import { createWaveComposition } from './WaveDirector';
+import { EnemyProjectileSystem } from './EnemyProjectileSystem';
+import type { CombatTarget } from '../combat/CombatTarget';
 
-export type Target = Reactor & {
-  id: number; x: number; z: number; hp: number; max: number; dummy: boolean; color: number; status: Status;
-  body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>; bar: THREE.Mesh;
-};
+export type Target = CombatTarget;
 type Walker = ReturnType<PhysicsSystem['createCharacter']>;
 type Enemy = Target & { kind: Kind; brain: Brain; walker: Walker; dying: number; counted: boolean };
-type Bolt = { mesh: THREE.Mesh; dir: THREE.Vector3; life: number; damage: number; from: unknown };
 export interface WaveUpdate { started: number; completed: number }
 
 const SHAPES = {
@@ -25,9 +22,7 @@ const SHAPES = {
 export class EnemySystem {
   readonly group = new THREE.Group();
   private list: Enemy[] = [];
-  private bolts: Bolt[] = [];
-  private boltShape = new THREE.SphereGeometry(0.22, 10, 8);
-  private boltLook = new THREE.MeshBasicMaterial({ color: 0xb6ff4a });
+  private projectiles: EnemyProjectileSystem;
   private random = makeRandom(11);
   private wave = 0;
   private wait: number = WAVE_CONFIG.intermissionSeconds;
@@ -38,7 +33,9 @@ export class EnemySystem {
   get waveNumber() { return this.wave; }
   get activeCount() { return this.list.length; }
 
-  constructor(private physics: PhysicsSystem, private targets: Target[]) {}
+  constructor(private physics: PhysicsSystem, private targets: Target[]) {
+    this.projectiles = new EnemyProjectileSystem(physics, this.group);
+  }
 
   update(dt: number, player: THREE.Vector3, hurt: (amount: number) => void): WaveUpdate {
     let started = 0;
@@ -98,11 +95,8 @@ export class EnemySystem {
           const direction = new THREE.Vector3(dx / distance, 0, dz / distance);
           const obstruction = this.physics.raycast(origin, direction, distance, enemy.walker.collider);
           const hasLineOfSight = obstruction === null || obstruction >= distance - 0.8;
-          if (hasLineOfSight && this.bolts.length < 48) {
-            const mesh = new THREE.Mesh(this.boltShape, this.boltLook);
-            mesh.position.copy(origin);
-            this.group.add(mesh);
-            this.bolts.push({ mesh, dir: direction, life: 2, damage: stats.damage, from: enemy.walker.collider });
+          if (hasLineOfSight) {
+            this.projectiles.spawn(origin, direction, stats.damage, enemy.walker.collider);
           }
         } else if (action.attack && distance <= stats.range + 0.4) {
           const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
@@ -145,23 +139,7 @@ export class EnemySystem {
       enemy.body.scale.setScalar(stats.scale * (enemy.brain.state === 'windup' ? 1.2 : 1));
     }
 
-    for (let i = this.bolts.length - 1; i >= 0; i--) {
-      const bolt = this.bolts[i];
-      const start = bolt.mesh.position.clone();
-      const stepDistance = Math.min(11 * dt, Math.max(0, bolt.life * 11));
-      const wall = this.physics.raycast(start, bolt.dir, stepDistance, bolt.from);
-      const travelled = wall === null ? stepDistance : Math.min(stepDistance, wall);
-      const end = start.clone().addScaledVector(bolt.dir, travelled);
-      bolt.mesh.position.copy(end);
-      bolt.life -= dt;
-      const hitPlayer = distanceSquaredPointToSegment2D(
-        { x: player.x, z: player.z }, { x: start.x, z: start.z }, { x: end.x, z: end.z },
-      ) <= 0.7 * 0.7;
-      if (hitPlayer) hurt(bolt.damage);
-      if (!hitPlayer && wall === null && bolt.life > 0) continue;
-      this.group.remove(bolt.mesh);
-      this.bolts.splice(i, 1);
-    }
+    this.projectiles.update(dt, player, hurt);
     return { started, completed };
   }
 
@@ -170,7 +148,7 @@ export class EnemySystem {
       if (this.list[i].brain.state !== 'dead') this.list[i].walker.remove();
       this.discard(i);
     }
-    for (const bolt of this.bolts.splice(0)) this.group.remove(bolt.mesh);
+    this.projectiles.clear();
     this.wave = 0;
     this.wait = WAVE_CONFIG.intermissionSeconds;
     this.waveActive = false;
@@ -181,8 +159,7 @@ export class EnemySystem {
 
   dispose() {
     this.reset();
-    this.boltShape.dispose();
-    this.boltLook.dispose();
+    this.projectiles.dispose();
     Object.values(SHAPES).forEach((shape) => shape.dispose());
   }
 

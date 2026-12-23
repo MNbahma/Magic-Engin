@@ -1,0 +1,97 @@
+import { applyHitPointDelta, resolveDamage } from '../combat/DamageSystem';
+import { strike } from '../enemies/enemyAI';
+import type { CombatTarget } from '../combat/CombatTarget';
+import { affect, inside, tick, type Surface } from './interactions';
+import type { Surfaces } from './Surfaces';
+
+export interface TargetSpellEffect {
+  damage: number;
+  heal: number;
+  ids: readonly string[];
+}
+
+type Point = { x: number; z: number };
+
+/**
+ * Applies spell rules to combat targets.
+ * It deliberately owns no input handling, spell visuals, or projectile lifecycle.
+ */
+export class SpellTargetEffects {
+  onTargetDamage: (target: CombatTarget, amount: number, defeated: boolean) => void = () => {};
+
+  constructor(private readonly targets: CombatTarget[]) {}
+
+  applyChannel(
+    origin: Point,
+    direction: Point,
+    length: number,
+    shape: 'beam' | 'cone',
+    spell: TargetSpellEffect,
+    power: number,
+    dt: number,
+  ) {
+    for (const target of this.targets) {
+      const dx = target.x - origin.x;
+      const dz = target.z - origin.z;
+      const distance = Math.hypot(dx, dz);
+      const projection = dx * direction.x + dz * direction.z;
+      const lateral = Math.abs(dx * direction.z - dz * direction.x);
+      const touched = shape === 'beam'
+        ? projection >= 0 && projection <= length + 0.65 && lateral <= 0.9
+        : projection >= 0 && projection <= length + 0.65 && (distance < 1e-8 || projection / distance > 0.83);
+      if (!touched) continue;
+      this.damage(target, (spell.damage - spell.heal) * power * 1.2 * dt *
+        affect(target.status, spell.ids) * strike(target, spell.ids));
+    }
+  }
+
+  applyBurst(at: Point, radius: number, spell: TargetSpellEffect, scale: number, power: number) {
+    for (const target of this.targets) {
+      if (Math.hypot(target.x - at.x, target.z - at.z) > radius + 0.5) continue;
+      this.damage(target, (spell.damage - spell.heal) * power * scale *
+        affect(target.status, spell.ids) * strike(target, spell.ids));
+    }
+  }
+
+  applyConduct(pool: Surface, spell: TargetSpellEffect, scale: number, power: number) {
+    for (const target of this.targets) {
+      if (inside(pool, target.x, target.z)) {
+        this.damage(target, spell.damage * power * scale * strike(target, spell.ids));
+      }
+    }
+  }
+
+  update(dt: number, surfaces: Surfaces) {
+    for (const target of this.targets) {
+      if (surfaces.wetAt(target.x, target.z)) {
+        target.status.wet = Math.max(target.status.wet, 0.2);
+        target.status.burning = 0;
+      }
+      const burn = tick(target.status, dt);
+      if (burn) this.damage(target, burn);
+      const { frozen, burning, wet } = target.status;
+      target.body.material.color.set(frozen > 0 ? 0xbfeaff : burning > 0 ? 0xff6a2b :
+        wet > 0 ? 0x4d7fc4 : target.color);
+    }
+  }
+
+  reset() {
+    for (const target of this.targets) {
+      target.hp = target.max;
+      target.status = { wet: 0, burning: 0, frozen: 0 };
+      target.stun = target.root = target.push = target.calm = 0;
+      target.bar.scale.x = 1;
+      target.body.material.color.set(target.color);
+    }
+  }
+
+  private damage(target: CombatTarget, amount: number) {
+    if (!Number.isFinite(amount) || (!target.dummy && target.hp <= 0)) return;
+    const resolvedAmount = amount > 0 ? resolveDamage({ amount }) : amount;
+    const result = applyHitPointDelta(target.hp, target.max, resolvedAmount);
+    target.hp = result.value;
+    if (!target.dummy && result.delta > 0) this.onTargetDamage(target, result.delta, result.defeated);
+    if (target.hp <= 0 && target.dummy) target.hp = target.max;
+    target.bar.scale.x = Math.max(0.02, target.hp / target.max);
+  }
+}

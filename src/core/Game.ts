@@ -62,7 +62,7 @@ export class Game {
       if (defeated) this.events.emit('enemyDefeated', { targetId: target.id });
     };
     this.view.scene.add(this.casting.group);
-    this.enemies = new EnemySystem(physics, this.casting.dummies);
+    this.enemies = new EnemySystem(physics, this.casting.targets);
     this.view.scene.add(this.enemies.group);
     this.hud = new Hud(root);
 
