@@ -59,6 +59,6 @@ npm run check
 
 ## Runtime notes
 
-The game uses a bounded fixed-step simulation at 60 Hz. Rendering may run at a different refresh rate. Settings and the player profile use versioned browser storage and fall back safely when storage is unavailable. The current mode is endless wave survival; a final victory condition and full settings menus remain future work.
+The game uses a bounded fixed-step simulation at 60 Hz. Rendering may run at a different refresh rate. Settings and the player profile use versioned browser storage and fall back safely when storage is unavailable. The game exposes a generated 18×18 pairwise element-interaction matrix for compatibility, status and surface checks. The current mode is endless wave survival; a final victory condition and full settings menus remain future work.
 
 Combat balance values are provisional and have not yet been tuned through playtesting.

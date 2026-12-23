@@ -98,11 +98,39 @@ export class EnemySystem {
             this.bolts.push({ mesh, dir: direction, life: 2, damage: stats.damage, from: enemy.walker.collider });
           }
         } else if (action.attack && distance <= stats.range + 0.4) {
-          hurt(stats.damage);
+          const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
+          const direction = new THREE.Vector3(dx / distance, 0, dz / distance);
+          const obstruction = this.physics.raycast(origin, direction, distance, enemy.walker.collider);
+          if (obstruction === null || obstruction >= distance - 0.8) hurt(stats.damage);
         }
       }
       if (enemy.push > 0) speed = -12;
-      enemy.walker.move({ x: (dx / distance) * speed * dt, y: -6 * dt, z: (dz / distance) * speed * dt });
+
+      let moveX = (dx / distance) * speed;
+      let moveZ = (dz / distance) * speed;
+      if (speed > 0) {
+        let separationX = 0;
+        let separationZ = 0;
+        for (const other of this.list) {
+          if (other === enemy || other.hp <= 0) continue;
+          const otherPosition = other.walker.position();
+          const awayX = position.x - otherPosition.x;
+          const awayZ = position.z - otherPosition.z;
+          const separation = Math.hypot(awayX, awayZ);
+          if (separation > 1e-4 && separation < 2.2) {
+            const force = (2.2 - separation) / 2.2;
+            separationX += (awayX / separation) * force;
+            separationZ += (awayZ / separation) * force;
+          }
+        }
+        const separationLength = Math.hypot(separationX, separationZ);
+        if (separationLength > 1e-4) {
+          const strength = Math.min(1.25, separationLength) * Math.min(stats.speed, 2);
+          moveX += (separationX / separationLength) * strength;
+          moveZ += (separationZ / separationLength) * strength;
+        }
+      }
+      enemy.walker.move({ x: moveX * dt, y: -6 * dt, z: moveZ * dt });
       enemy.x = position.x;
       enemy.z = position.z;
       enemy.body.position.set(position.x, position.y - 0.9 + 0.9 * stats.scale, position.z);

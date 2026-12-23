@@ -17,7 +17,7 @@ This stage is the engineering gate between the core prototype and the visual/aud
 | 7.5.9 | Damage pipeline | **Implemented baseline.** Shared damage resolution and hit-point delta helpers are used for player vitals and spell targets; enemy damage/defeat and player damage events are emitted. |
 | 7.5.10 | Player defence and survival | **Implemented baseline.** Health, mana, shield duration, healing, damage, dodge immunity and post-hit invulnerability are represented. Tuning and combat QA remain. |
 | 7.5.11 | Spell pipeline | **Partial.** Spell events, spell-power modifiers, target events and effect cleanup are connected. Delivery modes and obstruction need full automated/in-browser coverage. |
-| 7.5.12 | Element interaction rules | **Partial.** Status priority is explicit and tested; the current tests enumerate all up-to-five-element mixes. A generated 18×18 interaction/status/surface matrix is still needed. |
+| 7.5.12 | Element interaction rules | **Implemented baseline.** Status priority is explicit; a generated 18×18 pair matrix reports compatibility, status outcomes and water/ice surface reactions. Tests verify coverage and pair symmetry. Sequential three-to-five-element status/surface edge cases still need broader coverage. |
 | 7.5.13 | Enemy AI | **Partial.** Three existing archetypes retain their state machine; ranged attacks check line of sight and projectiles are capped. Pathfinding, crowd separation and advanced reactions remain. |
 | 7.5.14 | Wave director | **Partial.** Explicit start/complete signals, intermission, enemy cap and spawn-clearance checks are implemented. Difficulty curves, elite/boss encounters and encounter testing remain. |
 | 7.5.15 | Player progression | **Implemented baseline.** Deterministic three-choice rewards, bounded upgrade levels and applied run modifiers are implemented every configured number of waves. Balance testing remains. |
@@ -43,8 +43,8 @@ This stage is the engineering gate between the core prototype and the visual/aud
 - Finish the full dependency diagram and a file-by-file audit; classify findings by severity.
 - Add a browser integration harness that boots Rapier and executes a complete wave.
 - Add tests for spawn positions, wall/character interactions, projectile obstruction and every spell delivery mode.
-- Generate and validate the full 18-element pair/status/surface matrix, including simultaneous and sequential applications.
-- Improve crowd separation/pathfinding and define elite/boss patterns.
+- Expand pairwise matrix coverage into sequential three-to-five-element status and surface sequences, including repeated effects and timing interactions.
+- Improve obstacle-aware pathfinding and define elite/boss patterns. Basic local crowd separation and melee/ranged line-of-sight checks are implemented.
 - Tune wave curves, upgrade caps, damage, mana economy and defensive windows with repeatable play sessions.
 - Define the desired end condition before implementing a victory state.
 - Run a many-wave/restart soak test and verify memory/GPU resource counts stabilise.
