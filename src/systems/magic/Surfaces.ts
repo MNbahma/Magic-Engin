@@ -48,7 +48,7 @@ export class Surfaces {
   }
 
   /** Adds or refreshes one bounded fire patch. Nearby patches merge. */
-  ignite(at: THREE.Vector3, radius = FIRE_RULES.patchRadius, life = FIRE_RULES.patchDurationSeconds) {
+  ignite(at: THREE.Vector3, radius: number = FIRE_RULES.patchRadius, life: number = FIRE_RULES.patchDurationSeconds) {
     if (this.disposed || ![at.x, at.z, radius, life].every(Number.isFinite) || radius <= 0 || life <= 0) return false;
     const nearby = this.firePatches.find((patch) =>
       Math.hypot(patch.x - at.x, patch.z - at.z) <= Math.max(patch.radius, radius) + FIRE_RULES.patchMergePadding);
