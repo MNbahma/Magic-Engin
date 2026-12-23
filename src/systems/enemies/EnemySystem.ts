@@ -190,7 +190,7 @@ export class EnemySystem {
     const lookAhead = 2.2;
     if (distance <= lookAhead + 0.6) return { x: 0, z: 0 };
 
-    const origin = { x: position.x, y: position.y + 0.2, z: position.z };
+    const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
     const forwardHit = this.physics.raycast(origin, { x: direction.x, y: 0, z: direction.z }, lookAhead, enemy.walker.collider);
     if (forwardHit === null || forwardHit >= lookAhead * 0.85) return { x: 0, z: 0 };
 
