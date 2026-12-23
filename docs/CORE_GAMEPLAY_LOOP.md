@@ -120,19 +120,24 @@ For the first release, persistent progression should primarily unlock options or
 
 Before tuning the difficulty curve, separate damage and healing semantics.
 
-Current review found a dangerous ambiguity in target effects: a negative damage delta can be passed through the damage path and interpreted as healing. This can make a healing effect restore enemy health. The fix should make the intent explicit:
-- Damage is always a non-negative damage operation.
+A confirmed bug in target effects was fixed on this branch:
+- Channel and burst damage now use the spell's damage component only; player healing is not subtracted from enemy damage.
+- The target-damage boundary rejects zero and negative values, so it cannot accidentally heal an enemy.
+- Regression tests cover mixed damage/healing spells, healing-only bursts, and channel damage.
+
+Keep the semantic boundary explicit as the system grows:
+- Damage is a non-negative damage operation.
 - Healing is a separate operation with explicit target eligibility.
 - A damage effect must never become healing because arithmetic produced a negative number.
 - Friendly-fire and team rules must be applied consistently to direct hits, channels, bursts, and surface effects.
 
-Add regression tests for player, enemy, and practice-target cases before balancing combat.
+The current tests cover the confirmed regression. Add player, enemy, and practice-target integration cases before balancing combat.
 
 ## 7. Technical implementation order
 
 Implement the loop in this order so each layer has a testable purpose:
 
-1. **Combat semantics:** separate damage/healing and add regression tests.
+1. **Combat semantics (initial fix complete):** separate target damage from player healing and add regression tests; expand to integration cases.
 2. **Wave lifecycle:** make spawn, active combat, clear, regroup, reward, and next-wave transitions explicit.
 3. **Run completion:** implement the Wave 10 boss completion path and make the existing Victory phase reachable; keep defeat/restart reliable.
 4. **Difficulty director:** replace the post-Wave-6 composition plateau with a threat-budget model and bounded scaling.
