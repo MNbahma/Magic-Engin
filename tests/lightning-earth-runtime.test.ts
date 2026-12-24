@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { EARTH_RULES, LIGHTNING_RULES } from '../src/domain/magic/ElementalRules';
-import { noStatus, reactSurface } from '../src/domain/magic/interactions';
+import { noStatus, reactSurface, type Surface } from '../src/domain/magic/interactions';
 import { PlayerElementalControl } from '../src/domain/player/PlayerElementalControl';
 import { strike, think } from '../src/domain/enemies/enemyAI';
 import { PlayerController } from '../src/systems/player/PlayerController';
@@ -191,15 +191,18 @@ test('lightning stun uses shared duration and recovery tuning', () => {
 });
 
 test('both water and ice surfaces conduct lightning', () => {
-  const water = { x: 0, z: 0, radius: 2, kind: 'water' as const, life: 5 };
-  const ice = { x: 0, z: 0, radius: 2, kind: 'ice' as const, life: 5 };
+  const water: Surface = { x: 0, z: 0, radius: 2, kind: 'water', life: 5 };
+  const ice: Surface = { x: 0, z: 0, radius: 2, kind: 'ice', life: 5 };
   assert.equal(reactSurface(water, ['lightning']), 'conduct');
   assert.equal(reactSurface(ice, ['lightning']), 'conduct');
   assert.equal(ice.kind, 'ice');
 
-  const meltingIce = { ...ice };
+  const meltingIce: Surface = { ...ice };
   assert.equal(reactSurface(meltingIce, ['fire', 'lightning']), 'conduct');
   assert.equal(meltingIce.kind, 'water');
+
+  const temporaryWater: Surface = { ...water, life: 5 };
+  assert.equal(reactSurface(temporaryWater, ['fire', 'lightning']), 'remove');
 });
 
 test('player controller stops movement and rejects dodge while hard-controlled', () => {
