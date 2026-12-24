@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
-import { FIRE_RULES, WATER_RULES, inside, reactSurface, type Surface } from '../../domain/magic/interactions';
+import { FIRE_RULES, ICE_RULES, WATER_RULES, inside, reactSurface, type Surface } from '../../domain/magic/interactions';
 import { EARTH_RULES } from '../../domain/magic/ElementalRules';
 
 type Disc = THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial>;
@@ -20,7 +20,8 @@ export class Surfaces {
   private disposed = false;
 
   constructor(private physics: PhysicsSystem) { this.addPond(); }
-  get waterPoolCount() { return this.pools.length; }
+  get waterPoolCount() { return this.pools.filter((pool) => pool.kind === 'water').length; }
+  get icePatchCount() { return this.pools.filter((pool) => pool.kind === 'ice').length; }
   get firePatchCount() { return this.firePatches.length; }
   get earthWallCount() { return this.walls.length; }
 
@@ -47,6 +48,33 @@ export class Surfaces {
     };
     this.pools.push(pool);
     return pool;
+  }
+
+  /** Adds or refreshes a bounded ice patch. Nearby ice surfaces merge. */
+  freeze(at: THREE.Vector3, radius: number = ICE_RULES.patchRadius, life: number = ICE_RULES.surfaceDurationSeconds) {
+    if (this.disposed || ![at.x, at.z, radius, life].every(Number.isFinite) || radius <= 0 || life <= 0) return false;
+    const nearby = this.pools.find((pool) => pool.kind === 'ice' &&
+      Math.hypot(pool.x - at.x, pool.z - at.z) <= Math.max(pool.radius, radius) + 0.45);
+    if (nearby) {
+      nearby.targetRadius = Math.max(nearby.targetRadius, radius);
+      nearby.radius = Math.max(nearby.radius, radius);
+      nearby.life = Math.max(nearby.life, life);
+      nearby.age = WATER_RULES.poolGrowthSeconds;
+      nearby.mesh.scale.setScalar(nearby.radius);
+      return true;
+    }
+    while (this.icePatchCount >= ICE_RULES.maximumPatches) {
+      const oldestIce = this.pools.findIndex((pool) => pool.kind === 'ice');
+      if (oldestIce < 0) break;
+      this.removePool(oldestIce);
+    }
+    const pool = this.addWater(at.x, at.z, radius, life, false);
+    if (!pool) return false;
+    pool.kind = 'ice';
+    pool.mesh.material.color.set(0xd6f4ff);
+    pool.mesh.material.emissive.set(0x5ca7d1);
+    pool.mesh.material.emissiveIntensity = 0.18;
+    return true;
   }
 
   /** Adds or refreshes one bounded fire patch. Nearby patches merge. */
@@ -80,6 +108,7 @@ export class Surfaces {
     const conducting: Surface[] = [];
     let touchedPool = false;
     const hasWater = ids.includes('water');
+    const hasIce = ids.includes('ice');
     const hasFire = ids.includes('fire');
 
     for (let i = this.pools.length - 1; i >= 0; i--) {
@@ -90,6 +119,7 @@ export class Surfaces {
       if (result === 'conduct') conducting.push(pool);
       if (result === 'remove') this.removePool(i);
       else if (hasWater && pool.kind === 'water') pool.life = Math.max(pool.life, WATER_RULES.poolDurationSeconds);
+      else if (hasIce && pool.kind === 'ice') pool.life = Math.max(pool.life, ICE_RULES.surfaceDurationSeconds);
     }
 
     if (hasWater || ids.includes('ice')) {
@@ -99,9 +129,10 @@ export class Surfaces {
       }
     }
 
-    if (hasWater && !touchedPool) {
-      const pool = this.addWater(at.x, at.z, Math.max(1.2, radius * 0.8), WATER_RULES.poolDurationSeconds);
-      if (pool && ids.includes('ice')) pool.kind = 'ice';
+    if ((hasWater || hasIce) && !touchedPool) {
+      const targetRadius = Math.max(hasIce ? ICE_RULES.patchRadius : 1.2, radius * 0.8);
+      if (hasIce) this.freeze(at, targetRadius, ICE_RULES.surfaceDurationSeconds);
+      else this.addWater(at.x, at.z, targetRadius, WATER_RULES.poolDurationSeconds);
     }
     if (hasFire && !hasWater && !this.wetAt(at.x, at.z)) {
       this.ignite(at, Math.max(FIRE_RULES.patchRadius, radius * 0.75));
@@ -125,6 +156,10 @@ export class Surfaces {
 
   wetAt(x: number, z: number) {
     return this.pools.some((pool) => pool.kind === 'water' && inside(pool, x, z));
+  }
+
+  iceAt(x: number, z: number) {
+    return this.pools.some((pool) => pool.kind === 'ice' && inside(pool, x, z));
   }
 
   burningAt(x: number, z: number) {
@@ -166,6 +201,7 @@ export class Surfaces {
         (WATER_RULES.poolInitialRadiusRatio + (1 - WATER_RULES.poolInitialRadiusRatio) * growth);
       pool.mesh.scale.setScalar(pool.radius);
       pool.mesh.material.color.set(pool.kind === 'water' ? 0x2f6fd6 : 0xd6f4ff);
+      pool.mesh.material.emissive?.set(pool.kind === 'ice' ? 0x5ca7d1 : 0x000000);
       if (pool.life <= 0) this.removePool(i);
     }
     for (let i = this.firePatches.length - 1; i >= 0; i--) {
