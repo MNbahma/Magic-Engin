@@ -61,6 +61,29 @@ export const METAL_RULES = {
   damageTakenMultiplier: 1.25,
 } as const;
 
+export const CHAOS_RULES = {
+  disorientDurationSeconds: 4,
+  phaseDurationSeconds: 0.75,
+} as const;
+
+export const ARCANE_RULES = {
+  chargeDurationSeconds: 6,
+  nextSpellDamageMultiplier: 1.3,
+} as const;
+
+export type ChaosPhase = 'reverse' | 'sidestep' | 'hesitate';
+
+/** Deterministic phase selection keeps Chaos disruptive but reproducible in tests and replays. */
+export function chaosPhase(remaining: number, targetId: number): ChaosPhase | null {
+  if (!Number.isFinite(remaining) || remaining <= 0 || !Number.isSafeInteger(targetId)) return null;
+  const elapsed = Math.max(0, CHAOS_RULES.disorientDurationSeconds - Math.min(
+    CHAOS_RULES.disorientDurationSeconds, remaining,
+  ));
+  const step = Math.floor(elapsed / CHAOS_RULES.phaseDurationSeconds);
+  const phase = ((step + Math.abs(targetId % 3)) % 3);
+  return phase === 0 ? 'reverse' : phase === 1 ? 'sidestep' : 'hesitate';
+}
+
 /** Creates an inward spatial-fold impulse directed toward the cast anchor. */
 export function createSpacePull(target: Point2, anchor: Point2, power = 1): KnockbackImpulse | null {
   if (![target.x, target.z, anchor.x, anchor.z, power].every(Number.isFinite) || power <= 0) return null;
