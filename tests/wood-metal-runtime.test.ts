@@ -83,7 +83,10 @@ test('Metal applies a non-stacking armour break that increases subsequent damage
 
   effects.update(METAL_RULES.armorBreakDurationSeconds + 0.1, noSurfaces);
   assert.equal(enemy.status.armorBroken, 0);
-  effects.applyBurst({ x: 0, z: 0 }, 2, { damage: 10, heal: 0, ids: [] }, 1, 1);
+  // A fresh hit resolver must observe the expired status and return to normal damage.
+  new SpellTargetEffects([enemy]).applyBurst(
+    { x: 0, z: 0 }, 2, { damage: 10, heal: 0, ids: [] }, 1, 1,
+  );
   assert.equal(enemy.hp, 37);
 });
 
