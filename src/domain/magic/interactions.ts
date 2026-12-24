@@ -90,15 +90,17 @@ export function tick(state: Status, dt: number) {
 
 export function reactSurface(s: Surface, ids: readonly string[]): 'conduct' | 'remove' | null {
   const has = (id: string) => ids.includes(id);
-  if (s.kind === 'ice' && has('fire')) {
-    s.kind = 'water';
+  if (s.kind === 'ice') {
+    if (has('fire')) {
+      s.kind = 'water';
+      return has('lightning') ? 'conduct' : null;
+    }
     return has('lightning') ? 'conduct' : null;
   }
   if (has('ice')) {
     s.kind = 'ice';
     return has('lightning') ? 'conduct' : null;
   }
-  if (has('lightning')) return 'conduct';
   if (has('fire') && !has('water')) return s.life === Infinity ? null : 'remove';
-  return null;
+  return has('lightning') ? 'conduct' : null;
 }
