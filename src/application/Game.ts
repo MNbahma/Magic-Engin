@@ -275,7 +275,13 @@ export class Game {
       if (!pointerValid) this.aim.copy(this.player.model.position);
       const tick = this.clock.advance(rawDelta);
       for (let i = 0; i < tick.steps; i++) {
-        this.player.update(ENGINE_CONFIG.fixedStepSeconds, this.camera.yaw, this.aim);
+        this.player.update(
+          ENGINE_CONFIG.fixedStepSeconds,
+          this.camera.yaw,
+          this.aim,
+          this.casting.playerMovementMultiplier(this.player.position),
+          this.casting.playerControlLocked,
+        );
         const wave = this.enemies.update(ENGINE_CONFIG.fixedStepSeconds, this.player.model.position, (amount) => {
           if (this.player.hit()) {
             this.casting.vitals.hurt(amount);

@@ -17,6 +17,9 @@ export type CombatTarget = Reactor & {
   status: Status;
   /** Optional external force, currently produced by water pressure. */
   knockback?: KnockbackImpulse;
+  /** Temporary barrier granted by Shield; it absorbs incoming damage before health. */
+  barrier?: number;
+  barrierTime?: number;
   body: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   bar: THREE.Mesh;
 };
