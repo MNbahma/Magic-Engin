@@ -84,6 +84,26 @@ export function chaosPhase(remaining: number, targetId: number): ChaosPhase | nu
   return phase === 0 ? 'reverse' : phase === 1 ? 'sidestep' : 'hesitate';
 }
 
+export interface ChaosAction { move: number; strafe: number; attack: boolean }
+
+/** Mutates a fresh AI action into one of Chaos' three bounded control phases. */
+export function distortChaosAction(action: ChaosAction, phase: ChaosPhase | null, orbitDirection: -1 | 1 = 1): ChaosAction {
+  if (phase === 'reverse') {
+    action.move = -action.move;
+    action.strafe *= 0.5;
+    action.attack = false;
+  } else if (phase === 'sidestep') {
+    action.move = 0;
+    action.strafe = orbitDirection * 1.2;
+    action.attack = false;
+  } else if (phase === 'hesitate') {
+    action.move *= 0.25;
+    action.strafe *= 0.25;
+    action.attack = false;
+  }
+  return action;
+}
+
 /** Creates an inward spatial-fold impulse directed toward the cast anchor. */
 export function createSpacePull(target: Point2, anchor: Point2, power = 1): KnockbackImpulse | null {
   if (![target.x, target.z, anchor.x, anchor.z, power].every(Number.isFinite) || power <= 0) return null;
