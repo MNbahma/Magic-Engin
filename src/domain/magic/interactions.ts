@@ -42,9 +42,11 @@ export interface Status {
   blinded?: number;
   /** Light exposure mark; optional for compatibility with existing status fixtures. */
   illuminated?: number;
+  /** Temporary armour fracture applied by Metal. */
+  armorBroken?: number;
 }
 export const noStatus = (): Status => ({
-  wet: 0, burning: 0, frozen: 0, blinded: 0, illuminated: 0,
+  wet: 0, burning: 0, frozen: 0, blinded: 0, illuminated: 0, armorBroken: 0,
 });
 export interface Surface { x: number; z: number; radius: number; kind: 'water' | 'ice'; life: number }
 export const inside = (s: Surface, x: number, z: number) => Math.hypot(s.x - x, s.z - z) <= s.radius;
@@ -112,6 +114,7 @@ export function tick(state: Status, dt: number) {
   state.frozen = remaining(state.frozen);
   state.blinded = remaining(state.blinded ?? 0);
   state.illuminated = remaining(state.illuminated ?? 0);
+  state.armorBroken = remaining(state.armorBroken ?? 0);
   return burn;
 }
 

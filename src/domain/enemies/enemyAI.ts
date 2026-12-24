@@ -1,5 +1,5 @@
 /** Enemy decision rules without rendering or physics dependencies. */
-import { LIGHTNING_RULES } from '../magic/ElementalRules';
+import { LIGHTNING_RULES, WOOD_RULES } from '../magic/ElementalRules';
 export type Kind = 'melee' | 'ranged' | 'heavy';
 export type State = 'idle' | 'chase' | 'windup' | 'recover' | 'dead';
 
@@ -199,6 +199,6 @@ export function strike(body: Reactor, ids: readonly string[]) {
     body.stun = LIGHTNING_RULES.stunSeconds;
     body.calm = LIGHTNING_RULES.stunCooldownSeconds;
   }
-  if (ids.includes('wood')) body.root = 1.5;
+  if (ids.includes('wood')) body.root = Math.max(body.root, WOOD_RULES.rootDurationSeconds);
   return ids.reduce((total, id) => total * (body.resist[id] ?? 1), 1);
 }

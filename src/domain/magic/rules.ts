@@ -10,7 +10,7 @@ export const PROFILES: Record<string, Profile> = {
   lightning: p(15, 12, 'پرتو', 'شوک', 'ENE.ELECTRICITY'), light: p(8, 9, 'پرتو', 'خیرگی', 'ENE.LIGHT'),
   darkness: p(9, 9, 'میدان', 'نابینایی', 'ENE.DARKNESS'), water: p(4, 6, 'افشانه', 'خیس', 'MAT.WATER'),
   wind: p(5, 6, 'افشانه', 'پس‌رانی', 'MAT.AIR'), earth: p(16, 11, 'پرتابه', 'گیجی', 'MAT.SOIL'),
-  metal: p(18, 12, 'پرتابه', 'خونریزی', 'MAT.METAL'), wood: p(10, 8, 'پرتابه', 'ریشه‌گیر', 'MAT.WOOD'),
+  metal: p(18, 12, 'پرتابه', 'شکستن زره', 'MAT.METAL'), wood: p(10, 8, 'پرتابه', 'ریشه‌گیر', 'MAT.WOOD'),
   healing: p(0, 12, 'پرتو', undefined, 'DOM.BIO.LIFE', 15), decay: p(9, 11, 'میدان', 'پوسیدگی', 'DOM.BIO.DECAY'),
   space: p(6, 14, 'میدان', 'کشش فضایی'), blood: p(13, 10, 'پرتابه', 'خونریزی'),
   necromancy: p(10, 14, 'میدان', 'وحشت'), chaos: p(17, 13, 'میدان'),
