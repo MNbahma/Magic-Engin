@@ -199,6 +199,8 @@ export class NecromancySystem {
       let moveZ = 0;
       let facingX = destination.x - position.x;
       let facingZ = destination.z - position.z;
+      const controlLocked = summon.status.frozen > 0 || summon.stun > 0;
+      const canMove = !controlLocked && summon.root <= 0;
 
       if (target) {
         const dx = target.x - position.x;
@@ -210,13 +212,11 @@ export class NecromancySystem {
         const origin = new THREE.Vector3(position.x, position.y + 0.2, position.z);
         const obstruction = this.physics.raycast(origin, direction, distance, summon.walker.collider);
         const hasLineOfSight = obstruction === null || obstruction >= distance - 0.8;
-        const controlLocked = summon.status.frozen > 0 || summon.stun > 0;
         const action = think(summon.brain, summon.kind, distance, dt, summon.stats, {
           hasLineOfSight,
           canAttack: !controlLocked,
           isStunned: controlLocked,
         });
-        const canMove = !controlLocked && summon.root <= 0;
         const marchBoost = this.command.type === 'march' ? 1.3 : 1;
         const speed = canMove ? action.move * summon.stats.speed * marchBoost : 0;
         const strafe = canMove ? action.strafe * summon.stats.speed * 0.55 * marchBoost : 0;
@@ -234,7 +234,7 @@ export class NecromancySystem {
         const distance = Math.hypot(dx, dz);
         const stopDistance = this.command.type === 'hold' ? 0.55
           : this.command.type === 'guard' ? 2.2 : 2.8;
-        if (distance > stopDistance) {
+        if (canMove && distance > stopDistance) {
           const speed = summon.stats.speed * (this.command.type === 'march' ? 1.3 : 1);
           moveX = (dx / distance) * speed;
           moveZ = (dz / distance) * speed;
