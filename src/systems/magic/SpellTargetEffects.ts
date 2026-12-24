@@ -3,7 +3,7 @@ import { StatusEffectLedger } from '../../domain/combat/StatusEffectLedger';
 import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, refreshIceSurfaceContact, refreshSurfaceContact, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
-import { createWaterKnockback, createWindKnockback, EARTH_RULES, LIGHTNING_RULES, WIND_RULES } from '../../domain/magic/ElementalRules';
+import { createWaterKnockback, createWindKnockback, EARTH_RULES, LIGHTNING_RULES, SHIELD_RULES, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Surfaces } from './Surfaces';
 
 export interface TargetSpellEffect {
@@ -37,6 +37,7 @@ export class SpellTargetEffects {
       if (!touched) continue;
       touchedTargets.push(target);
       this.applySpellDamage(target, directDamage, spell.ids);
+      if (spell.heal > 0) this.healAlly(target, spell.heal * power * 1.2 * dt);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, origin, power);
       if (spell.ids.includes('wind')) this.applyWindImpulse(target, origin, power);
     }
@@ -50,6 +51,7 @@ export class SpellTargetEffects {
       if (Math.hypot(target.x - at.x, target.z - at.z) > radius + 0.5) continue;
       touchedTargets.push(target);
       this.applySpellDamage(target, directDamage, spell.ids);
+      if (spell.heal > 0) this.healAlly(target, spell.heal * power * scale);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, at, power * scale);
       if (spell.ids.includes('wind')) this.applyWindImpulse(target, at, power * scale);
     }
@@ -60,6 +62,7 @@ export class SpellTargetEffects {
     for (const target of this.targets) {
       if (!inside(pool, target.x, target.z)) continue;
       this.applySpellDamage(target, spell.damage * power * scale, spell.ids);
+      if (spell.heal > 0) this.healAlly(target, spell.heal * power * scale);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, pool, power * scale);
       if (spell.ids.includes('wind')) this.applyWindImpulse(target, pool, power * scale);
     }
@@ -74,6 +77,8 @@ export class SpellTargetEffects {
     });
 
     for (const target of this.targets) {
+      target.barrierTime = Math.max(0, (target.barrierTime ?? 0) - dt);
+      if (target.barrierTime <= 0) target.barrier = 0;
       if (target.hp > 0) {
         refreshSurfaceContact(target.status, {
           water: surfaces.wetAt(target.x, target.z),
@@ -88,7 +93,8 @@ export class SpellTargetEffects {
       const burn = tick(target.status, dt);
       if (burn && this.canAffect(target)) this.damage(target, burn);
       const { frozen, burning, wet } = target.status;
-      target.body.material.color.set(frozen > 0 ? 0xbfeaff : burning > 0 ? 0xff6a2b :
+      target.body.material.color.set((target.barrierTime ?? 0) > 0 && (target.barrier ?? 0) > 0 ? 0xf2c94c :
+        frozen > 0 ? 0xbfeaff : burning > 0 ? 0xff6a2b :
         target.stun > 0 ? 0xffe36b : target.root > 0 ? 0xb18a5a :
         wet > 0 ? 0x4d7fc4 : target.color);
       if (target.hp <= 0) this.burnSpreadTimers.delete(target.id);
@@ -102,10 +108,28 @@ export class SpellTargetEffects {
       target.hp = target.max;
       target.status = { wet: 0, burning: 0, frozen: 0 };
       target.stun = target.root = target.push = target.calm = 0;
+      target.barrier = 0;
+      target.barrierTime = 0;
       delete target.knockback;
       target.bar.scale.x = 1;
       target.body.material.color.set(target.color);
     }
+  }
+
+  /** Grants a non-stacking protective barrier to living undead allies in range. */
+  grantAllyBarrier(origin: Point, radius: number, points: number, duration: number) {
+    if (![origin.x, origin.z, radius, points, duration].every(Number.isFinite) ||
+        radius < 0 || points <= 0 || duration <= 0) return 0;
+    let granted = 0;
+    for (const target of this.targets) {
+      if (target.faction !== 'undead' || target.hp <= 0 ||
+          Math.hypot(target.x - origin.x, target.z - origin.z) > radius) continue;
+      const current = (target.barrierTime ?? 0) > 0 ? target.barrier ?? 0 : 0;
+      target.barrier = Math.min(SHIELD_RULES.maximumBarrierPoints, Math.max(current, points));
+      target.barrierTime = Math.max(target.barrierTime ?? 0, duration);
+      granted++;
+    }
+    return granted;
   }
 
   getBleedingStacks(targetId: number) {
@@ -224,6 +248,12 @@ export class SpellTargetEffects {
       this.applySpellDamage(nearest, hopDamage, ['lightning']);
       current = nearest;
     }
+  }
+
+  private healAlly(target: CombatTarget, amount: number) {
+    if (target.faction !== 'undead' || target.hp <= 0 || !Number.isFinite(amount) || amount <= 0) return;
+    target.hp = applyHitPointDelta(target.hp, target.max, -amount).value;
+    target.bar.scale.x = Math.max(0.02, target.hp / target.max);
   }
 
   private applySpellDamage(target: CombatTarget, amount: number, ids: readonly string[]) {
