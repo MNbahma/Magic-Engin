@@ -7,6 +7,8 @@ export const LIGHTNING_RULES = {
   chainRange: 4.25,
   maximumJumps: 2,
   damageFalloff: 0.55,
+  stunSeconds: 0.5,
+  stunCooldownSeconds: 1.5,
 } as const;
 
 export const EARTH_RULES = {
