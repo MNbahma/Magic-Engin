@@ -47,6 +47,20 @@ export const SPACE_RULES = {
   pullDurationSeconds: 0.3,
 } as const;
 
+export const WOOD_RULES = {
+  rootDurationSeconds: 1.5,
+  surfaceContactRefreshSeconds: 0.2,
+  brambleRadius: 1.8,
+  brambleDurationSeconds: 6,
+  brambleMergePadding: 0.6,
+  maximumBramblePatches: 6,
+} as const;
+
+export const METAL_RULES = {
+  armorBreakDurationSeconds: 4,
+  damageTakenMultiplier: 1.25,
+} as const;
+
 /** Creates an inward spatial-fold impulse directed toward the cast anchor. */
 export function createSpacePull(target: Point2, anchor: Point2, power = 1): KnockbackImpulse | null {
   if (![target.x, target.z, anchor.x, anchor.z, power].every(Number.isFinite) || power <= 0) return null;
