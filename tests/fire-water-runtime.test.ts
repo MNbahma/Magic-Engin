@@ -34,6 +34,7 @@ function makeTarget(x = 0, z = 0, faction: 'enemy' | 'neutral' | 'undead' = 'ene
 const noSurfaces = {
   burningAt: () => false,
   wetAt: () => false,
+  iceAt: () => false,
 } as unknown as Surfaces;
 
 test('dry fire ignites once and deals exactly 18 damage over three seconds', () => {
