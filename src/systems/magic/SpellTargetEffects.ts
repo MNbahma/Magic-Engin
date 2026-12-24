@@ -152,6 +152,10 @@ export class SpellTargetEffects {
     return this.timedStatuses.getBleedingStacks(targetId);
   }
 
+  getDecayRemaining(targetId: number) {
+    return this.timedStatuses.getDecayRemaining(targetId);
+  }
+
   private advanceFireSpread(dt: number) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     const sources = this.targets.filter((target) =>
