@@ -1,5 +1,5 @@
 /** Enemy decision rules without rendering or physics dependencies. */
-import { LIGHTNING_RULES, WIND_RULES } from '../magic/ElementalRules';
+import { LIGHTNING_RULES } from '../magic/ElementalRules';
 export type Kind = 'melee' | 'ranged' | 'heavy';
 export type State = 'idle' | 'chase' | 'windup' | 'recover' | 'dead';
 
