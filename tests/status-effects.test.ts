@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BLEEDING_RULES, StatusEffectLedger } from '../src/domain/combat/StatusEffectLedger';
+import { BLEEDING_RULES, DECAY_RULES, StatusEffectLedger } from '../src/domain/combat/StatusEffectLedger';
 
 test('bleeding uses three independent layers and refuses a fourth without refreshing them', () => {
   const effects = new StatusEffectLedger();
