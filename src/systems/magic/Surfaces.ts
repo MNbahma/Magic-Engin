@@ -134,7 +134,7 @@ export class Surfaces {
       if (hasIce) this.freeze(at, targetRadius, ICE_RULES.surfaceDurationSeconds);
       else this.addWater(at.x, at.z, targetRadius, WATER_RULES.poolDurationSeconds);
     }
-    if (hasFire && !hasWater && !this.wetAt(at.x, at.z)) {
+    if (hasFire && !hasWater && !hasIce && !this.wetAt(at.x, at.z)) {
       this.ignite(at, Math.max(FIRE_RULES.patchRadius, radius * 0.75));
     }
     return conducting;
