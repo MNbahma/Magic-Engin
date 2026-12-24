@@ -10,6 +10,7 @@ import { WaveCycle } from '../../domain/enemies/WaveCycle';
 import { EnemyProjectileSystem } from './EnemyProjectileSystem';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { areHostile } from '../../domain/combat/Factions';
+import { wetMovementMultiplier, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Faction } from '../../domain/combat/Factions';
 
 export type Target = CombatTarget;
@@ -103,6 +104,10 @@ export class EnemySystem {
       enemy.root = Math.max(0, enemy.root - dt);
       enemy.push = Math.max(0, enemy.push - dt);
       enemy.calm = Math.max(0, enemy.calm - dt);
+      if (enemy.knockback) {
+        enemy.knockback.remaining = Math.max(0, enemy.knockback.remaining - dt);
+        if (enemy.knockback.remaining <= 0) delete enemy.knockback;
+      }
 
       const position = enemy.walker.position();
       const target = this.chooseTarget(enemy, player, alliedTargets);
@@ -119,13 +124,15 @@ export class EnemySystem {
 
       const action = think(enemy.brain, enemy.kind, distance, dt, stats, {
         hasLineOfSight,
-        canAttack: squadOrders.get(enemy.id)?.canAttack ?? true,
+        canAttack: (squadOrders.get(enemy.id)?.canAttack ?? true) && enemy.stun <= 0 && enemy.status.frozen <= 0,
+        isStunned: enemy.stun > 0 || enemy.status.frozen > 0,
       });
       const canMove = enemy.status.frozen <= 0 && enemy.stun <= 0 && enemy.root <= 0;
-      let speed = canMove ? action.move * stats.speed : 0;
-      let strafeSpeed = canMove ? action.strafe * stats.speed * 0.65 : 0;
+      const wetFactor = wetMovementMultiplier(enemy.status);
+      let speed = canMove ? action.move * stats.speed * wetFactor : 0;
+      let strafeSpeed = canMove ? action.strafe * stats.speed * 0.65 * wetFactor : 0;
 
-      if (action.attack) {
+      if (action.attack && enemy.stun <= 0 && enemy.status.frozen <= 0) {
         if (enemy.kind === 'ranged') {
           if (hasLineOfSight !== false) {
             this.projectiles.spawn(origin, direction, stats.damage, enemy.walker.collider);
@@ -139,21 +146,26 @@ export class EnemySystem {
         }
       }
 
-      if (enemy.push > 0) {
-        speed = -12;
+      const knockback = enemy.knockback;
+      if (enemy.push > 0 && !knockback && canMove) {
+        speed = -WIND_RULES.pushSpeed;
         strafeSpeed = 0;
       }
 
       let moveX = direction.x * speed - direction.z * strafeSpeed;
       let moveZ = direction.z * speed + direction.x * strafeSpeed;
+      if (knockback && canMove) {
+        moveX = knockback.x * knockback.speed;
+        moveZ = knockback.z * knockback.speed;
+      }
 
-      if (speed > 0) {
+      if (speed > 0 && !knockback) {
         const detour = this.findObstacleDetour(enemy, position, direction, distance);
         moveX += detour.x * stats.speed;
         moveZ += detour.z * stats.speed;
       }
 
-      if (Math.hypot(moveX, moveZ) > 0.05) {
+      if (!knockback && Math.hypot(moveX, moveZ) > 0.05) {
         let separationX = 0;
         let separationZ = 0;
         for (const other of this.list) {
@@ -178,7 +190,7 @@ export class EnemySystem {
 
       const movementLength = Math.hypot(moveX, moveZ);
       const maximumSpeed = stats.speed * 1.4;
-      if (enemy.push <= 0 && movementLength > maximumSpeed) {
+      if (!knockback && enemy.push <= 0 && movementLength > maximumSpeed) {
         moveX = (moveX / movementLength) * maximumSpeed;
         moveZ = (moveZ / movementLength) * maximumSpeed;
       }

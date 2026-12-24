@@ -1,4 +1,5 @@
 /** Enemy decision rules without rendering or physics dependencies. */
+import { LIGHTNING_RULES } from '../magic/ElementalRules';
 export type Kind = 'melee' | 'ranged' | 'heavy';
 export type State = 'idle' | 'chase' | 'windup' | 'recover' | 'dead';
 
@@ -34,6 +35,8 @@ export interface ThinkContext {
   hasLineOfSight?: boolean;
   /** False places the enemy in a support/hold position instead of starting another attack cycle. */
   canAttack?: boolean;
+  /** Cancels an enemy's active wind-up and prevents a new attack from starting. */
+  isStunned?: boolean;
 }
 
 export interface ThinkAction {
@@ -93,6 +96,11 @@ export function think(
   if (brain.state === 'idle') {
     if (targetDistance < 40) brain.state = 'chase';
     else return action;
+  }
+
+  if (context.isStunned && brain.state === 'windup') {
+    brain.state = 'chase';
+    brain.timer = 0;
   }
 
   if (brain.state === 'windup') {
@@ -187,8 +195,10 @@ export function think(
 
 /** Element side effects on a body; returns the damage multiplier. */
 export function strike(body: Reactor, ids: readonly string[]) {
-  if (ids.includes('lightning') && body.calm <= 0) { body.stun = 0.5; body.calm = 1.5; }
+  if (ids.includes('lightning') && body.calm <= 0) {
+    body.stun = LIGHTNING_RULES.stunSeconds;
+    body.calm = LIGHTNING_RULES.stunCooldownSeconds;
+  }
   if (ids.includes('wood')) body.root = 1.5;
-  if (ids.includes('wind')) body.push = 0.2;
   return ids.reduce((total, id) => total * (body.resist[id] ?? 1), 1);
 }
