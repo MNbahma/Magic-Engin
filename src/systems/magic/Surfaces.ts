@@ -126,8 +126,11 @@ export class Surfaces {
       const result = reactSurface(pool, ids);
       if (result === 'conduct') conducting.push(pool);
       if (result === 'remove') this.removePool(i);
-      else if (hasWater && pool.kind === 'water') pool.life = Math.max(pool.life, WATER_RULES.poolDurationSeconds);
-      else if (hasIce && pool.kind === 'ice') pool.life = Math.max(pool.life, ICE_RULES.surfaceDurationSeconds);
+      else if (pool.kind === 'water' && (hasWater || ids.includes('fire'))) {
+        pool.life = Math.max(pool.life, WATER_RULES.poolDurationSeconds);
+      } else if (hasIce && pool.kind === 'ice') {
+        pool.life = Math.max(pool.life, ICE_RULES.surfaceDurationSeconds);
+      }
     }
 
     if (hasWater || ids.includes('ice')) {
@@ -145,6 +148,8 @@ export class Surfaces {
     if (hasFire && !hasWater && !hasIce && !this.wetAt(at.x, at.z)) {
       this.ignite(at, Math.max(FIRE_RULES.patchRadius, radius * 0.75));
     }
+    this.enforcePoolLimit('water');
+    this.enforcePoolLimit('ice');
     return conducting;
   }
 
@@ -153,6 +158,16 @@ export class Surfaces {
     if (!pool) return;
     this.group.remove(pool.mesh);
     pool.mesh.material.dispose();
+  }
+
+  private enforcePoolLimit(kind: 'water' | 'ice') {
+    const maximum = kind === 'water' ? WATER_RULES.maximumPools : ICE_RULES.maximumPatches;
+    const count = () => this.pools.filter((pool) => pool.kind === kind).length;
+    while (count() > maximum) {
+      const oldest = this.pools.findIndex((pool) => pool.kind === kind && Number.isFinite(pool.life));
+      if (oldest < 0) break;
+      this.removePool(oldest);
+    }
   }
 
   private removeFirePatch(index: number) {
