@@ -10,7 +10,7 @@ import { WaveCycle } from '../../domain/enemies/WaveCycle';
 import { EnemyProjectileSystem } from './EnemyProjectileSystem';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { areHostile } from '../../domain/combat/Factions';
-import { wetMovementMultiplier } from '../../domain/magic/ElementalRules';
+import { wetMovementMultiplier, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Faction } from '../../domain/combat/Factions';
 
 export type Target = CombatTarget;
@@ -148,7 +148,7 @@ export class EnemySystem {
 
       const knockback = enemy.knockback;
       if (enemy.push > 0 && !knockback) {
-        speed = -12;
+        speed = -WIND_RULES.pushSpeed;
         strafeSpeed = 0;
       }
 
