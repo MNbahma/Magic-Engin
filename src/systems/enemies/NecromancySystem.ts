@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { applyHitPointDelta, resolveDamage } from '../../domain/combat/DamageSystem';
+import { absorbBarrierDamage, applyHitPointDelta, resolveDamage } from '../../domain/combat/DamageSystem';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { CorpseLedger } from '../../domain/enemies/CorpseLedger';
 import { think, type Brain, type EnemyStats, type Kind } from '../../domain/enemies/enemyAI';
@@ -165,10 +165,15 @@ export class NecromancySystem {
   damageSummon(targetId: number, amount: number): boolean {
     const summon = this.summons.find((item) => item.id === targetId);
     if (!summon || summon.hp <= 0) return false;
-    const result = applyHitPointDelta(summon.hp, summon.max, resolveDamage({ amount }));
+    const incoming = resolveDamage({ amount });
+    const protectedHit = (summon.barrierTime ?? 0) > 0
+      ? absorbBarrierDamage(summon.barrier ?? 0, incoming)
+      : absorbBarrierDamage(0, incoming);
+    summon.barrier = protectedHit.barrier;
+    const result = applyHitPointDelta(summon.hp, summon.max, protectedHit.remainingDamage);
     summon.hp = result.value;
     summon.bar.scale.x = Math.max(0.02, summon.hp / summon.max);
-    return result.delta > 0;
+    return protectedHit.absorbed > 0 || result.delta > 0;
   }
 
   update(dt: number, player: Point) {
