@@ -42,7 +42,7 @@ export class PlayerElementalControl {
   }
 
   /** Ice briefly freezes the player, preventing both movement and casting. */
-  applyIceFreeze(seconds = ICE_RULES.freezeDurationSeconds) {
+  applyIceFreeze(seconds: number = ICE_RULES.freezeDurationSeconds) {
     if (!Number.isFinite(seconds) || seconds <= 0) return;
     this.frozenFor = Math.max(this.frozenFor, seconds);
   }
