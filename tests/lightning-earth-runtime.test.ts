@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { EARTH_RULES, LIGHTNING_RULES } from '../src/domain/magic/ElementalRules';
-import { noStatus } from '../src/domain/magic/interactions';
+import { noStatus, reactSurface } from '../src/domain/magic/interactions';
+import { PlayerElementalControl } from '../src/domain/player/PlayerElementalControl';
+import { strike, think } from '../src/domain/enemies/enemyAI';
+import { PlayerController } from '../src/systems/player/PlayerController';
+import type { InputManager } from '../src/infrastructure/browser/InputManager';
 import { SpellTargetEffects } from '../src/systems/magic/SpellTargetEffects';
 import { Surfaces } from '../src/systems/magic/Surfaces';
 import type { CombatTarget } from '../src/systems/combat/CombatTarget';
@@ -127,4 +131,109 @@ test('earth barricades create real physics colliders, stay capped and expire cle
   surfaces.dispose();
   surfaces.dispose();
   assert.equal(removed, created);
+});
+
+
+test('lightning chains stop when the next hostile is outside the per-hop range', () => {
+  const primary = target(0);
+  const inRange = target(4.2);
+  const outOfRange = target(8.46);
+  const effects = new SpellTargetEffects([primary, inRange, outOfRange]);
+
+  effects.applyBurst({ x: 0, z: 0 }, 0.1, { damage: 10, heal: 0, ids: ['lightning'] }, 1, 1);
+
+  assert.ok(inRange.hp < 100);
+  assert.equal(outOfRange.hp, 100);
+});
+
+test('player lightning shock interrupts movement and casting, then observes its cooldown', () => {
+  const control = new PlayerElementalControl();
+  assert.equal(control.applyLightningShock(), true);
+  assert.equal(control.movementLocked, true);
+  assert.equal(control.castingLocked, true);
+  assert.equal(control.stunRemaining, LIGHTNING_RULES.stunSeconds);
+
+  control.update(LIGHTNING_RULES.stunSeconds);
+  assert.equal(control.movementLocked, false);
+  assert.equal(control.castingLocked, false);
+  assert.equal(control.applyLightningShock(), false);
+
+  control.update(LIGHTNING_RULES.stunCooldownSeconds - LIGHTNING_RULES.stunSeconds);
+  assert.equal(control.applyLightningShock(), true);
+  control.reset();
+  assert.equal(control.movementLocked, false);
+  assert.equal(control.applyLightningShock(), true);
+});
+
+test('earth roots player movement without disabling spell casting', () => {
+  const control = new PlayerElementalControl();
+  control.applyEarthRoot();
+  assert.equal(control.movementLocked, true);
+  assert.equal(control.castingLocked, false);
+  assert.equal(control.rootRemaining, EARTH_RULES.staggerSeconds);
+  control.update(EARTH_RULES.staggerSeconds + 0.01);
+  assert.equal(control.movementLocked, false);
+});
+
+test('stunned enemies cancel a pending attack wind-up', () => {
+  const brain = { state: 'windup' as const, timer: 0.1 };
+  const action = think(brain, 'melee', 1, 0.2, undefined, { isStunned: true, canAttack: false });
+  assert.equal(action.attack, false);
+  assert.equal(brain.state, 'chase');
+  assert.equal(brain.timer, 0);
+});
+
+test('lightning stun uses shared duration and recovery tuning', () => {
+  const body = { resist: {}, stun: 0, root: 0, push: 0, calm: 0 };
+  strike(body, ['lightning']);
+  assert.equal(body.stun, LIGHTNING_RULES.stunSeconds);
+  assert.equal(body.calm, LIGHTNING_RULES.stunCooldownSeconds);
+});
+
+test('both water and ice surfaces conduct lightning', () => {
+  const water = { x: 0, z: 0, radius: 2, kind: 'water' as const, life: 5 };
+  const ice = { x: 0, z: 0, radius: 2, kind: 'ice' as const, life: 5 };
+  assert.equal(reactSurface(water, ['lightning']), 'conduct');
+  assert.equal(reactSurface(ice, ['lightning']), 'conduct');
+  assert.equal(ice.kind, 'ice');
+
+  const meltingIce = { ...ice };
+  assert.equal(reactSurface(meltingIce, ['fire', 'lightning']), 'conduct');
+  assert.equal(meltingIce.kind, 'water');
+});
+
+test('player controller stops movement and rejects dodge while hard-controlled', () => {
+  const position = { x: 0, y: 1, z: 0 };
+  let moved = 0;
+  let consumedSpace = 0;
+  const character = {
+    position: () => ({ ...position }),
+    move: (delta: { x: number; y: number; z: number }) => {
+      position.x += delta.x;
+      position.y += delta.y;
+      position.z += delta.z;
+      moved += Math.hypot(delta.x, delta.z);
+      return true;
+    },
+    teleport: (at: { x: number; y: number; z: number }) => Object.assign(position, at),
+    collider: {},
+  };
+  const input = {
+    keys: new Set(['KeyW']),
+    sprinting: false,
+    consume: (key: string) => {
+      if (key === 'Space') { consumedSpace++; return true; }
+      return false;
+    },
+  } as unknown as InputManager;
+  const physics = { createCharacter: () => character } as unknown as PhysicsSystem;
+  const player = new PlayerController(physics, input);
+  const aim = new THREE.Vector3(0, 0, -1);
+
+  for (let frame = 0; frame < 10; frame++) player.update(1 / 60, 0, aim, 1, true);
+  assert.equal(moved, 0);
+  assert.equal(consumedSpace, 10);
+
+  player.update(1 / 60, 0, aim, 1, false);
+  assert.ok(moved > 0);
 });
