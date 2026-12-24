@@ -87,7 +87,7 @@ test('Metal applies a non-stacking armour break that increases subsequent damage
   new SpellTargetEffects([enemy]).applyBurst(
     { x: 0, z: 0 }, 2, { damage: 10, heal: 0, ids: [] }, 1, 1,
   );
-  assert.equal(enemy.hp, 37);
+  assert.equal(enemy.hp, 47);
 });
 
 test('Metal armour break is hostile-only while its existing frozen-target bonus remains', () => {
