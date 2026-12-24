@@ -4,7 +4,7 @@ import type { InputManager } from '../../infrastructure/browser/InputManager';
 import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 import { backlashChance, blend, makeRandom, Vitals } from '../../domain/magic/casting';
 import { resolveSpell, type Spell } from '../../domain/magic/combine';
-import { affect, FRIENDLY_FIRE, inside, noStatus, refreshSurfaceContact, tick } from '../../domain/magic/interactions';
+import { affect, FRIENDLY_FIRE, inside, noStatus, refreshIceSurfaceContact, refreshSurfaceContact, tick } from '../../domain/magic/interactions';
 import { EARTH_RULES, wetMovementMultiplier } from '../../domain/magic/ElementalRules';
 import { SpellTargetEffects } from './SpellTargetEffects';
 import { SpellVisualPool, type SpellOrb } from './SpellVisualPool';
@@ -232,7 +232,10 @@ export class CastingSystem {
       water: this.surfaces.wetAt(player.x, player.z),
       fire: this.surfaces.burningAt(player.x, player.z),
     });
+    refreshIceSurfaceContact(this.status, this.surfaces.iceAt(player.x, player.z));
+    const freezeRemaining = this.status.frozen;
     this.vitals.hurt(tick(this.status, dt));
+    if (freezeRemaining > 0) this.elementalControl.applyIceFreeze(freezeRemaining);
   }
 
   private direction(from: THREE.Vector3, to: THREE.Vector3) {
