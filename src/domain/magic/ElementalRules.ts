@@ -24,6 +24,13 @@ export const WIND_RULES = {
   pushDurationSeconds: 0.28,
 } as const;
 
+export const SHIELD_RULES = {
+  barrierPoints: 24,
+  maximumBarrierPoints: 40,
+  durationSeconds: 5,
+  allyRadius: 3.5,
+} as const;
+
 export function createWaterKnockback(target: Point2, source: Point2, power = 1): KnockbackImpulse | null {
   if (![target.x, target.z, source.x, source.z, power].every(Number.isFinite) || power <= 0) return null;
   const dx = target.x - source.x;
