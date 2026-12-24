@@ -53,3 +53,33 @@ test('a target that dies during a status tick loses all remaining layers immedia
   effects.advance(0.5, () => false);
   assert.equal(effects.getBleedingStacks(8), 0);
 });
+
+
+test('decay refreshes one non-stacking effect and deals fixed damage over five seconds', () => {
+  const effects = new StatusEffectLedger();
+  let total = 0;
+  assert.equal(effects.applyDecay(22), true);
+  effects.advance(2, () => {}, (_id, amount) => { total += amount; });
+  assert.equal(effects.getDecayRemaining(22), 3);
+  assert.equal(effects.applyDecay(22), true);
+  assert.equal(effects.getDecayRemaining(22), DECAY_RULES.durationSeconds);
+  assert.equal(effects.targetCount, 1);
+
+  for (let frame = 0; frame < 300; frame++) {
+    effects.advance(1 / 60, () => {}, (_id, amount) => { total += amount; });
+  }
+
+  assert.ok(Math.abs(total - 14) < 1e-8);
+  assert.equal(effects.getDecayRemaining(22), 0);
+  assert.equal(effects.targetCount, 0);
+});
+
+test('removing a target clears both bleeding and decay effects', () => {
+  const effects = new StatusEffectLedger();
+  effects.applyBleeding(23);
+  effects.applyDecay(23);
+  effects.removeTarget(23);
+  assert.equal(effects.getBleedingStacks(23), 0);
+  assert.equal(effects.getDecayRemaining(23), 0);
+  assert.equal(effects.targetCount, 0);
+});
