@@ -10,6 +10,7 @@ import { SpellTargetEffects } from './SpellTargetEffects';
 import { SpellVisualPool, type SpellOrb } from './SpellVisualPool';
 import type { SpellQueue } from '../../domain/magic/SpellQueue';
 import { Surfaces } from './Surfaces';
+import { PlayerElementalControl } from '../../domain/player/PlayerElementalControl';
 
 type Cast = Spell & { color: number };
 type Orb = SpellOrb;
@@ -28,6 +29,7 @@ export class CastingSystem {
   private channel: Cast | null = null;
   private channelTime = 0;
   private status = noStatus();
+  private elementalControl = new PlayerElementalControl();
   private surfaces: Surfaces;
   private shots: { mesh: Orb; dir: THREE.Vector3; spell: Cast; life: number }[] = [];
   private flashes: { mesh: Orb; age: number; radius: number }[] = [];
@@ -67,6 +69,8 @@ export class CastingSystem {
     }
   }
 
+  get playerControlLocked() { return this.elementalControl.movementLocked; }
+
   /** Current movement factor from the player's Wet status or water-surface contact. */
   playerMovementMultiplier(position: { x: number; z: number }) {
     const wet = this.status.wet > 0 || this.surfaces.wetAt(position.x, position.z);
@@ -75,9 +79,15 @@ export class CastingSystem {
 
   update(dt: number, input: InputManager, queue: SpellQueue, player: THREE.Vector3, aim: THREE.Vector3) {
     if (this.disposed || !Number.isFinite(dt) || dt <= 0) return false;
+    this.elementalControl.update(dt);
     const kind: Kind | null = input.consume('Mouse0') ? 'aim' : input.consume('Mouse2') ? 'ground'
       : input.consume('KeyT') ? 'self' : input.consume('KeyV') ? 'burst' : null;
-    const cast = !!kind && !this.channel && this.begin(kind, queue, player, aim);
+    if (this.elementalControl.castingLocked) {
+      this.channel = null;
+      this.channelTime = 0;
+    }
+    const cast = !!kind && !this.channel && !this.elementalControl.castingLocked &&
+      this.begin(kind, queue, player, aim);
 
     this.channelTime += dt;
     if (this.channel && ((!input.keys.has('Mouse0') && this.channelTime > 0.25) || !this.vitals.spend(this.channel.cost * 0.6 * dt))) {
@@ -151,6 +161,9 @@ export class CastingSystem {
         EARTH_RULES.groundImpactDamageScale,
         this.spellPowerMultiplier,
       );
+      if (FRIENDLY_FIRE && Math.hypot(player.x - impact.x, player.z - impact.z) <= EARTH_RULES.groundImpactRadius) {
+        this.elementalControl.applyEarthRoot();
+      }
     } else if (kind === 'ground') {
       const mesh = this.take(spell.color, 0.35);
       mesh.position.copy(this.inRange(player, aim)).y = 0.05;
@@ -207,6 +220,7 @@ export class CastingSystem {
       this.targetEffects.applyConduct(pool, spell, scale, this.spellPowerMultiplier);
       if (FRIENDLY_FIRE && inside(pool, player.x, player.z)) {
         this.vitals.hurt(spell.damage * this.spellPowerMultiplier * 0.5 * scale);
+        if (spell.ids.includes('lightning')) this.elementalControl.applyLightningShock();
       }
     }
   }
@@ -246,6 +260,7 @@ export class CastingSystem {
     if (restoreTerrain) this.surfaces.reset();
     else this.surfaces.clear();
     this.status = noStatus();
+    this.elementalControl.reset();
     this.targetEffects.reset();
   }
 
