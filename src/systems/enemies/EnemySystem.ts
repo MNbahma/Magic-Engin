@@ -147,14 +147,14 @@ export class EnemySystem {
       }
 
       const knockback = enemy.knockback;
-      if (enemy.push > 0 && !knockback) {
+      if (enemy.push > 0 && !knockback && canMove) {
         speed = -WIND_RULES.pushSpeed;
         strafeSpeed = 0;
       }
 
       let moveX = direction.x * speed - direction.z * strafeSpeed;
       let moveZ = direction.z * speed + direction.x * strafeSpeed;
-      if (knockback) {
+      if (knockback && canMove) {
         moveX = knockback.x * knockback.speed;
         moveZ = knockback.z * knockback.speed;
       }
