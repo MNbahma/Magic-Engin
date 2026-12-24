@@ -20,6 +20,7 @@ import { SaveSystem } from '../infrastructure/persistence/SaveSystem';
 import { PerformanceMonitor } from '../infrastructure/diagnostics/PerformanceMonitor';
 import { ProgressionSystem, type Upgrade } from '../domain/progression/ProgressionSystem';
 import { setFriendlyFire } from '../domain/magic/interactions';
+import { NecromancySystem } from '../systems/enemies/NecromancySystem';
 
 export class Game {
   private last = 0;
@@ -33,12 +34,13 @@ export class Game {
   private casting: CastingSystem;
   private hud: Hud;
   private enemies: EnemySystem;
+  private necromancy: NecromancySystem;
   private state = new GameState();
   private events = new EventBus<GameEvents>();
   private settings = new SettingsStore();
   private saves = new SaveSystem();
   private performance = new PerformanceMonitor();
-  private progression = new ProgressionSystem();
+  private progression: ProgressionSystem;
   private pendingRewards: readonly Upgrade[] = [];
   private started = false;
   private disposed = false;
@@ -48,6 +50,7 @@ export class Game {
   }
 
   private constructor(root: HTMLElement, private physics: PhysicsSystem) {
+    this.progression = new ProgressionSystem(this.createRunSeed());
     setFriendlyFire(this.settings.value.friendlyFire);
     this.view = new SceneManager(root, physics, this.settings.value.maxPixelRatio, this.settings.value.quality);
     this.player = new PlayerController(physics, this.input);
@@ -59,11 +62,19 @@ export class Game {
     this.casting.onTargetDamage = (target, amount, defeated) => {
       if (target.dummy) return;
       this.events.emit('enemyDamaged', { targetId: target.id, amount, health: target.hp });
-      if (defeated) this.events.emit('enemyDefeated', { targetId: target.id });
     };
     this.view.scene.add(this.casting.group);
     this.enemies = new EnemySystem(physics, this.casting.targets);
     this.view.scene.add(this.enemies.group);
+    this.necromancy = new NecromancySystem(physics, this.casting.targets);
+    this.view.scene.add(this.necromancy.group);
+    this.enemies.onEnemyDefeated = (enemy) => {
+      this.necromancy.registerCorpse(enemy);
+      this.events.emit('enemyDefeated', { targetId: enemy.id });
+    };
+    this.necromancy.onEnemyDamage = (target, amount) => {
+      this.events.emit('enemyDamaged', { targetId: target.id, amount, health: target.hp });
+    };
     this.hud = new Hud(root);
 
     this.queue.onChange = () => {
@@ -81,6 +92,17 @@ export class Game {
     this.events.on('waveCompleted', ({ wave }) => this.casting.say(`موج ${wave} پاک‌سازی شد`));
     this.resize();
     addEventListener('resize', this.resizeHandler);
+  }
+
+  private createRunSeed() {
+    try {
+      const values = new Uint32Array(1);
+      globalThis.crypto.getRandomValues(values);
+      if (values[0] !== 0) return values[0];
+    } catch {
+      // Fall back for restricted browser contexts.
+    }
+    return ((Date.now() ^ Math.floor(Math.random() * 0xffff_ffff)) >>> 0) || 1;
   }
 
   private resizeHandler = () => this.resize();
@@ -126,6 +148,32 @@ export class Game {
       this.settings.update({ showPerformanceStats: !this.settings.value.showPerformanceStats });
       return;
     }
+    if (code === 'KeyN') {
+      const raised = this.necromancy.raiseNearest(this.player.model.position, this.aim, this.casting.vitals);
+      this.casting.say(raised ? 'مرده به خدمت درآمد' : 'جسد مناسب یا مانای کافی وجود ندارد');
+      return;
+    }
+    if (code === 'KeyG') {
+      this.necromancy.commandGuard();
+      this.casting.say('فرمان دفاع صادر شد');
+      return;
+    }
+    if (code === 'KeyH') {
+      this.necromancy.commandHold({ x: this.aim.x, z: this.aim.z });
+      this.casting.say('فرمان حفظ موضع صادر شد');
+      return;
+    }
+    if (code === 'KeyK') {
+      const target = this.necromancy.findEnemyNear({ x: this.aim.x, z: this.aim.z }, 5);
+      const accepted = target ? this.necromancy.commandHunt(target.id) : false;
+      this.casting.say(accepted ? 'فرمان شکار صادر شد' : 'دشمنی در محدودهٔ نشانه‌گیری نیست');
+      return;
+    }
+    if (code === 'KeyJ') {
+      const accepted = this.necromancy.commandDeathMarch({ x: this.aim.x, z: this.aim.z });
+      this.casting.say(accepted ? 'یورش مردگان آغاز شد' : 'فرمان یورش هنوز آماده نیست');
+      return;
+    }
     this.queue.press(code);
   }
 
@@ -138,12 +186,14 @@ export class Game {
   }
 
   private chooseReward(index: number) {
+    if (this.state.phase !== 'reward') return;
     const upgrade = this.pendingRewards[index];
     if (!upgrade || !this.progression.choose(upgrade.id)) return;
+
+    // Consume the draft before changing phase so a second input cannot apply it twice.
+    this.pendingRewards = [];
     this.applyProgression();
     this.events.emit('rewardChosen', { id: upgrade.id });
-    this.saves.unlock(upgrade.id);
-    this.pendingRewards = [];
     this.changePhase('playing');
     this.casting.say(`ارتقا دریافت شد: ${upgrade.title}`);
   }
@@ -174,7 +224,7 @@ export class Game {
           this.events.emit('rewardOffered', {
             wave: result.completed, choices: this.pendingRewards.map((upgrade) => upgrade.id),
           });
-          this.hud.showRewardChoices(this.pendingRewards);
+          this.hud.showRewardChoices(this.pendingRewards, (index) => this.chooseReward(index));
         }
       }
     }
@@ -199,8 +249,9 @@ export class Game {
     if (this.state.phase !== 'game-over') return;
     this.state.reset();
     this.pendingRewards = [];
-    this.progression.reset();
+    this.progression.reset(this.createRunSeed());
     this.enemies.reset();
+    this.necromancy.reset();
     this.casting.resetRun();
     this.player.respawn();
     this.queue.clear();
@@ -224,13 +275,20 @@ export class Game {
       if (!pointerValid) this.aim.copy(this.player.model.position);
       const tick = this.clock.advance(rawDelta);
       for (let i = 0; i < tick.steps; i++) {
-        this.player.update(ENGINE_CONFIG.fixedStepSeconds, this.camera.yaw, this.aim);
+        this.player.update(
+          ENGINE_CONFIG.fixedStepSeconds,
+          this.camera.yaw,
+          this.aim,
+          this.casting.playerMovementMultiplier(this.player.position),
+          this.casting.playerControlLocked,
+        );
         const wave = this.enemies.update(ENGINE_CONFIG.fixedStepSeconds, this.player.model.position, (amount) => {
           if (this.player.hit()) {
             this.casting.vitals.hurt(amount);
             this.events.emit('playerDamaged', { amount, health: this.casting.vitals.health });
           }
-        });
+        }, this.necromancy.allies, (targetId, amount) => this.necromancy.damageSummon(targetId, amount));
+        this.necromancy.update(ENGINE_CONFIG.fixedStepSeconds, this.player.model.position);
         this.onWaveUpdate(wave);
         if (!this.state.simulates) break;
         if (this.casting.update(ENGINE_CONFIG.fixedStepSeconds, this.input, this.queue,
@@ -262,6 +320,7 @@ export class Game {
     this.events.clear();
     this.queue.clear();
     this.hud.dispose();
+    this.necromancy.dispose();
     this.enemies.dispose();
     this.casting.dispose();
     this.physics.dispose();
