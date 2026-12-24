@@ -34,8 +34,18 @@ export const ICE_RULES = {
   maximumPatches: 8,
 } as const;
 
-export const noStatus = () => ({ wet: 0, burning: 0, frozen: 0 });
-export type Status = ReturnType<typeof noStatus>;
+export interface Status {
+  wet: number;
+  burning: number;
+  frozen: number;
+  /** Darkness impairment; optional for compatibility with existing status fixtures. */
+  blinded?: number;
+  /** Light exposure mark; optional for compatibility with existing status fixtures. */
+  illuminated?: number;
+}
+export const noStatus = (): Status => ({
+  wet: 0, burning: 0, frozen: 0, blinded: 0, illuminated: 0,
+});
 export interface Surface { x: number; z: number; radius: number; kind: 'water' | 'ice'; life: number }
 export const inside = (s: Surface, x: number, z: number) => Math.hypot(s.x - x, s.z - z) <= s.radius;
 
@@ -100,6 +110,8 @@ export function tick(state: Status, dt: number) {
   state.wet = remaining(state.wet);
   state.burning = remaining(state.burning);
   state.frozen = remaining(state.frozen);
+  state.blinded = remaining(state.blinded ?? 0);
+  state.illuminated = remaining(state.illuminated ?? 0);
   return burn;
 }
 

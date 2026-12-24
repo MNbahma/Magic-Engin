@@ -3,7 +3,7 @@ import { StatusEffectLedger } from '../../domain/combat/StatusEffectLedger';
 import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, refreshIceSurfaceContact, refreshSurfaceContact, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
-import { createWaterKnockback, createWindKnockback, EARTH_RULES, LIGHTNING_RULES, SHIELD_RULES, WIND_RULES } from '../../domain/magic/ElementalRules';
+import { createWaterKnockback, createWindKnockback, DARKNESS_RULES, EARTH_RULES, LIGHTNING_RULES, LIGHT_RULES, SHIELD_RULES, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Surfaces } from './Surfaces';
 
 export interface TargetSpellEffect {
@@ -93,8 +93,11 @@ export class SpellTargetEffects {
       const burn = tick(target.status, dt);
       if (burn && this.canAffect(target)) this.damage(target, burn);
       const { frozen, burning, wet } = target.status;
+      const blinded = (target.status.blinded ?? 0) > 0;
+      const illuminated = (target.status.illuminated ?? 0) > 0;
       target.body.material.color.set((target.barrierTime ?? 0) > 0 && (target.barrier ?? 0) > 0 ? 0xf2c94c :
         frozen > 0 ? 0xbfeaff : burning > 0 ? 0xff6a2b :
+        blinded ? 0x4c3766 : illuminated ? 0xffe7a3 :
         target.stun > 0 ? 0xffe36b : target.root > 0 ? 0xb18a5a :
         wet > 0 ? 0x4d7fc4 : target.color);
       if (target.hp <= 0) this.burnSpreadTimers.delete(target.id);
@@ -106,7 +109,7 @@ export class SpellTargetEffects {
     this.burnSpreadTimers.clear();
     for (const target of this.targets) {
       target.hp = target.max;
-      target.status = { wet: 0, burning: 0, frozen: 0 };
+      target.status = { wet: 0, burning: 0, frozen: 0, blinded: 0, illuminated: 0 };
       target.stun = target.root = target.push = target.calm = 0;
       target.barrier = 0;
       target.barrierTime = 0;
@@ -258,6 +261,14 @@ export class SpellTargetEffects {
 
   private applySpellDamage(target: CombatTarget, amount: number, ids: readonly string[]) {
     if (!this.canAffect(target)) return;
+    if (target.faction === 'enemy' && target.hp > 0) {
+      if (ids.includes('light')) {
+        target.status.illuminated = Math.max(target.status.illuminated ?? 0, LIGHT_RULES.exposedDurationSeconds);
+      }
+      if (ids.includes('darkness')) {
+        target.status.blinded = Math.max(target.status.blinded ?? 0, DARKNESS_RULES.blindDurationSeconds);
+      }
+    }
     const modified = amount * affect(target.status, ids) * strike(target, ids);
     this.damage(target, modified);
     if (target.faction === 'enemy' && target.hp > 0 && modified > 0 && ids.includes('earth')) {
@@ -275,7 +286,9 @@ export class SpellTargetEffects {
 
   private damage(target: CombatTarget, amount: number) {
     if (!Number.isFinite(amount) || amount <= 0 || target.hp <= 0) return;
-    const resolvedAmount = resolveDamage({ amount });
+    const exposedMultiplier = target.faction === 'enemy' && (target.status.illuminated ?? 0) > 0
+      ? LIGHT_RULES.damageTakenMultiplier : 1;
+    const resolvedAmount = resolveDamage({ amount: amount * exposedMultiplier });
     if (resolvedAmount <= 0) return;
     const result = applyHitPointDelta(target.hp, target.max, resolvedAmount);
     target.hp = result.value;

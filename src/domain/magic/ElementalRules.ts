@@ -31,6 +31,27 @@ export const SHIELD_RULES = {
   allyRadius: 3.5,
 } as const;
 
+export const LIGHT_RULES = {
+  exposedDurationSeconds: 4.5,
+  damageTakenMultiplier: 1.2,
+} as const;
+
+export const DARKNESS_RULES = {
+  blindDurationSeconds: 3,
+  movementMultiplier: 0.75,
+  attackDamageMultiplier: 0.6,
+} as const;
+
+/** Darkness slows enemies without freezing or cancelling their actions. */
+export function darknessMovementMultiplier(status: Pick<Status, 'blinded'>): number {
+  return (status.blinded ?? 0) > 0 ? DARKNESS_RULES.movementMultiplier : 1;
+}
+
+/** Darkness weakens outgoing enemy damage while the blind effect is active. */
+export function darknessAttackDamageMultiplier(status: Pick<Status, 'blinded'>): number {
+  return (status.blinded ?? 0) > 0 ? DARKNESS_RULES.attackDamageMultiplier : 1;
+}
+
 export function createWaterKnockback(target: Point2, source: Point2, power = 1): KnockbackImpulse | null {
   if (![target.x, target.z, source.x, source.z, power].every(Number.isFinite) || power <= 0) return null;
   const dx = target.x - source.x;
