@@ -1,0 +1,29 @@
+name: Export complete project ZIP
+
+on:
+  push:
+    branches:
+      - export/full-project-zip-2026-12-24
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout exact project snapshot
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Create project archive
+        run: |
+          zip -rq Runebound_Full_Project.zip . \
+            -x ".git/*" "node_modules/*" "dist/*" "coverage/*"
+      - name: Upload ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Runebound_Full_Project
+          path: Runebound_Full_Project.zip
+          if-no-files-found: error
+          retention-days: 7
