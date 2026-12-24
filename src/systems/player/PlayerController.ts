@@ -47,29 +47,37 @@ export class PlayerController {
   }
 
   get collider() { return this.character.collider; }
+  get position() { return this.character.position(); }
 
   constructor(physics: PhysicsSystem, private input: InputManager) {
     this.character = physics.createCharacter({ x: 0, y: 1, z: 0 });
   }
 
-  update(dt: number, yaw: number, aim: THREE.Vector3) {
+  update(dt: number, yaw: number, aim: THREE.Vector3, environmentMultiplier = 1, controlLocked = false) {
     const p = this.character.position();
     this.previous.set(p.x, p.y, p.z);
     const dir = moveDirection(this.input.keys, yaw);
-    const speed = (this.input.sprinting ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed) * this.moveSpeedMultiplier;
+    const environmentFactor = Number.isFinite(environmentMultiplier)
+      ? Math.min(1, Math.max(0.5, environmentMultiplier))
+      : 1;
+    const speed = (this.input.sprinting ? PLAYER_CONFIG.sprintSpeed : PLAYER_CONFIG.walkSpeed) *
+      this.moveSpeedMultiplier * environmentFactor;
 
     this.dodge.update(dt);
     this.hitTime = Math.max(0, this.hitTime - dt);
     this.invulnerabilityTime = Math.max(0, this.invulnerabilityTime - dt);
     this.castTime = Math.max(0, this.castTime - dt);
-    if (this.input.consume('Space')) {
+    const dodgePressed = this.input.consume('Space');
+    if (dodgePressed && !controlLocked) {
       const moving = dir.x !== 0 || dir.z !== 0;
       const way = moving ? dir : { x: Math.sin(this.facing), z: Math.cos(this.facing) };
       this.dodge.start(way.x, way.z);
     }
-    this.velocity = approach(this.velocity, { x: dir.x * speed, z: dir.z * speed }, PLAYER_CONFIG.acceleration * dt);
+    if (controlLocked) this.velocity = { x: 0, z: 0 };
+    else this.velocity = approach(this.velocity, { x: dir.x * speed, z: dir.z * speed }, PLAYER_CONFIG.acceleration * dt);
     const d = this.dodge.direction;
-    const move = this.dodge.active ? { x: d.x * PLAYER_CONFIG.dodgeSpeed, z: d.z * PLAYER_CONFIG.dodgeSpeed } : this.velocity;
+    const move = controlLocked ? { x: 0, z: 0 }
+      : this.dodge.active ? { x: d.x * PLAYER_CONFIG.dodgeSpeed, z: d.z * PLAYER_CONFIG.dodgeSpeed } : this.velocity;
 
     this.fall -= 25 * dt;
     if (this.character.move({ x: move.x * dt, y: this.fall * dt, z: move.z * dt })) this.fall = 0;
