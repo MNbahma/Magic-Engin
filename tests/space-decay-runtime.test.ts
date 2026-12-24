@@ -53,11 +53,12 @@ test('decay damages enemies over time, refreshes instead of stacking and expires
   effects.applyBurst({ x: 0, z: 0 }, 2, { damage: 9, heal: 0, ids: ['decay'] }, 1, 1);
   assert.equal(enemy.hp, 91);
   assert.equal(effects.getDecayRemaining(enemy.id), DECAY_RULES.durationSeconds);
-  assert.equal(ally.hp, 100);
+  assert.equal(ally.hp, 91); // Friendly Fire keeps its existing direct-hit behaviour.
   assert.equal(effects.getDecayRemaining(ally.id), 0);
 
   effects.update(2, noSurfaces);
   assert.equal(enemy.hp, 87);
+  assert.equal(ally.hp, 91); // Decay itself is hostile-only.
   effects.applyBurst({ x: 0, z: 0 }, 2, { damage: 9, heal: 0, ids: ['decay'] }, 1, 1);
   assert.equal(enemy.hp, 78);
   assert.equal(effects.getDecayRemaining(enemy.id), DECAY_RULES.durationSeconds);
