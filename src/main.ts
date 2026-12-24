@@ -1,4 +1,4 @@
-import { Game } from './core/Game';
+import { Game } from './application/Game';
 
 Game.create(document.body)
   .then((game) => game.start())

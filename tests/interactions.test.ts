@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { affect, noStatus, reactSurface, type Surface } from '../src/magic/interactions';
+import { affect, noStatus, reactSurface, type Surface } from '../src/domain/magic/interactions';
 
 test('water, fire, ice and lightning change a target', () => {
   const s = noStatus();
@@ -22,4 +22,22 @@ test('ground water freezes, melts and conducts', () => {
   assert.equal(pool.kind, 'water');
   assert.equal(reactSurface(pool, ['lightning']), 'conduct');
   assert.equal(reactSurface(pool, ['fire']), null);
+});
+
+test('compound status priority is deterministic', () => {
+  const waterFire = noStatus();
+  affect(waterFire, ['water', 'fire']);
+  assert.equal(waterFire.burning, 0);
+  assert.equal(waterFire.wet, 4);
+
+  const fireIce = noStatus();
+  affect(fireIce, ['fire', 'ice']);
+  assert.equal(fireIce.burning, 0);
+  assert.equal(fireIce.frozen, 0);
+
+  const wetFireIce = noStatus();
+  wetFireIce.wet = 2;
+  affect(wetFireIce, ['fire', 'ice']);
+  assert.equal(wetFireIce.burning, 0);
+  assert.equal(wetFireIce.wet, 0);
 });

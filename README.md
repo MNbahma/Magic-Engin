@@ -1,11 +1,12 @@
-# Runebound (stage 7)
+# Runebound
 
-Runebound is a browser-based 3D spell-combination action prototype. The current gameplay rules, element combinations, combat values, controls, and progression are intentionally unchanged by maintenance fixes.
+Runebound is a browser-based 3D spell-combination action prototype built with Three.js and Rapier 3D.
 
 ## Requirements
 
 - Node.js 20 or newer
 - npm
+- A desktop browser with WebGL support
 
 ## Run locally
 
@@ -14,7 +15,24 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite in a desktop browser.
+Open the local URL printed by Vite.
+
+## Controls
+
+- WASD: move
+- Shift: sprint
+- Space: dodge
+- Mouse: aim
+- Mouse wheel: camera zoom
+- Number keys and the element palette: build a spell
+- Left mouse: aim/cast; right mouse: ground cast
+- T: self-cast; V: burst
+- Escape: pause/resume
+- R: restart after defeat
+- 1/2/3: choose a wave reward when offered
+- F2: toggle friendly fire
+- F3: toggle performance statistics
+- Backspace: remove last queued element; C: clear spell queue
 
 ## Validation
 
@@ -22,20 +40,25 @@ Open the local URL printed by Vite in a desktop browser.
 npm test
 npm run typecheck
 npm run build
-# or run all checks
 npm run check
 ```
 
 ## Source layout
 
-- `src/core`: game loop and input
+- `src/core`: game state, fixed-step clock, input, events, settings, saves and runtime configuration
 - `src/camera`: camera and ground targeting
-- `src/player`: player movement, dodge, and model
-- `src/enemies`: enemy AI and combatants
-- `src/magic`: spell queue, combinations, casting, and surfaces
-- `src/physics`: Rapier physics integration
+- `src/player`: player movement, dodge and model
+- `src/enemies`: wave director and enemy AI
+- `src/combat`: shared damage calculations
+- `src/progression`: run upgrades and reward choices
+- `src/magic`: spell queue, combinations, casting, statuses and surfaces
+- `src/physics`: Rapier integration
 - `src/scene`: Three.js scene and environment
-- `src/ui`: HUD
+- `src/ui`: HUD and minimal runtime overlays
 - `tests`: automated rule and gameplay-system tests
 
-The game uses Three.js for rendering and Rapier 3D for collision/character movement. Numeric balance values are provisional and have not been retuned by this maintenance pass.
+## Runtime notes
+
+The game uses a bounded fixed-step simulation at 60 Hz. Rendering may run at a different refresh rate. Settings and the player profile use versioned browser storage and fall back safely when storage is unavailable. The game exposes a generated 18×18 pairwise element-interaction matrix for compatibility, status and surface checks. The current mode is endless wave survival; a final victory condition and full settings menus remain future work.
+
+Combat balance values are provisional and have not yet been tuned through playtesting.

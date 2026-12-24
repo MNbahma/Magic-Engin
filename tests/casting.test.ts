@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backlashChance, blend, makeRandom, Vitals } from '../src/magic/casting';
+import { backlashChance, blend, makeRandom, Vitals } from '../src/domain/magic/casting';
 
 test('mana is spent, then regenerates only when not channeling', () => {
   const v = new Vitals();
@@ -11,12 +11,20 @@ test('mana is spent, then regenerates only when not channeling', () => {
   v.update(1, false);
   assert.equal(v.mana, 58);
 });
-test('a shield blocks damage and health stops at 0', () => {
+test('a temporary shield absorbs a bounded amount before health takes damage', () => {
   const v = new Vitals();
-  v.shield = 1;
-  v.hurt(50);
-  assert.equal(v.health, 100);
-  v.update(2, false);
+  v.grantShield(25, 1);
+  v.hurt(40);
+  assert.equal(v.barrier, 0);
+  assert.equal(v.health, 85);
+  v.hurt(10);
+  assert.equal(v.health, 75);
+
+  v.grantShield(30, 1);
+  v.update(1.1, false);
+  assert.equal(v.barrier, 0);
+  v.hurt(10);
+  assert.equal(v.health, 65);
   v.hurt(500);
   assert.equal(v.health, 0);
 });
@@ -37,4 +45,16 @@ test('resource APIs ignore invalid and negative amounts', () => {
   v.update(Number.POSITIVE_INFINITY, false);
   assert.equal(v.health, 100);
   assert.equal(v.mana, 100);
+});
+
+test('vitality and mana capacity upgrades preserve current resources', () => {
+  const v = new Vitals();
+  v.increaseMaxHealth(15);
+  v.increaseMaxMana(20);
+  assert.equal(v.maxHealth, 115);
+  assert.equal(v.health, 115);
+  assert.equal(v.maxMana, 120);
+  assert.equal(v.mana, 120);
+  v.hurt(20);
+  assert.equal(v.health, 95);
 });

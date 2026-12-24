@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distanceSquaredPointToSegment2D } from '../src/math/geometry';
+import { distanceSquaredPointToSegment2D } from '../src/shared/math/geometry';
 
 test('point-to-segment distance handles hits, offsets, and zero-length segments', () => {
   assert.equal(distanceSquaredPointToSegment2D(
