@@ -124,15 +124,15 @@ export class EnemySystem {
 
       const action = think(enemy.brain, enemy.kind, distance, dt, stats, {
         hasLineOfSight,
-        canAttack: (squadOrders.get(enemy.id)?.canAttack ?? true) && enemy.stun <= 0,
-        isStunned: enemy.stun > 0,
+        canAttack: (squadOrders.get(enemy.id)?.canAttack ?? true) && enemy.stun <= 0 && enemy.status.frozen <= 0,
+        isStunned: enemy.stun > 0 || enemy.status.frozen > 0,
       });
       const canMove = enemy.status.frozen <= 0 && enemy.stun <= 0 && enemy.root <= 0;
       const wetFactor = wetMovementMultiplier(enemy.status);
       let speed = canMove ? action.move * stats.speed * wetFactor : 0;
       let strafeSpeed = canMove ? action.strafe * stats.speed * 0.65 * wetFactor : 0;
 
-      if (action.attack && enemy.stun <= 0) {
+      if (action.attack && enemy.stun <= 0 && enemy.status.frozen <= 0) {
         if (enemy.kind === 'ranged') {
           if (hasLineOfSight !== false) {
             this.projectiles.spawn(origin, direction, stats.damage, enemy.walker.collider);
