@@ -3,7 +3,7 @@ import { StatusEffectLedger } from '../../domain/combat/StatusEffectLedger';
 import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, refreshIceSurfaceContact, refreshSurfaceContact, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
-import { createSpacePull, createWaterKnockback, createWindKnockback, DARKNESS_RULES, EARTH_RULES, LIGHTNING_RULES, LIGHT_RULES, METAL_RULES, SHIELD_RULES, WIND_RULES, WOOD_RULES } from '../../domain/magic/ElementalRules';
+import { ARCANE_RULES, CHAOS_RULES, createSpacePull, createWaterKnockback, createWindKnockback, DARKNESS_RULES, EARTH_RULES, LIGHTNING_RULES, LIGHT_RULES, METAL_RULES, SHIELD_RULES, WIND_RULES, WOOD_RULES } from '../../domain/magic/ElementalRules';
 import type { Surfaces } from './Surfaces';
 
 export interface TargetSpellEffect {
@@ -112,9 +112,12 @@ export class SpellTargetEffects {
       const illuminated = (target.status.illuminated ?? 0) > 0;
       const decaying = this.timedStatuses.getDecayRemaining(target.id) > 0;
       const armorBroken = (target.status.armorBroken ?? 0) > 0;
+      const chaotic = (target.status.chaotic ?? 0) > 0;
+      const arcaneCharged = (target.status.arcaneCharge ?? 0) > 0;
       target.body.material.color.set((target.barrierTime ?? 0) > 0 && (target.barrier ?? 0) > 0 ? 0xf2c94c :
         frozen > 0 ? 0xbfeaff : burning > 0 ? 0xff6a2b :
-        decaying ? 0x8a7a55 : armorBroken ? 0x9aa7b8 : blinded ? 0x4c3766 : illuminated ? 0xffe7a3 :
+        decaying ? 0x8a7a55 : armorBroken ? 0x9aa7b8 : chaotic ? 0x9b59b6 :
+        arcaneCharged ? 0x70c9ff : blinded ? 0x4c3766 : illuminated ? 0xffe7a3 :
         target.stun > 0 ? 0xffe36b : target.root > 0 ? 0xb18a5a :
         wet > 0 ? 0x4d7fc4 : target.color);
       if (target.hp <= 0) this.burnSpreadTimers.delete(target.id);
@@ -126,7 +129,7 @@ export class SpellTargetEffects {
     this.burnSpreadTimers.clear();
     for (const target of this.targets) {
       target.hp = target.max;
-      target.status = { wet: 0, burning: 0, frozen: 0, blinded: 0, illuminated: 0, armorBroken: 0 };
+      target.status = { wet: 0, burning: 0, frozen: 0, blinded: 0, illuminated: 0, armorBroken: 0, chaotic: 0, arcaneCharge: 0 };
       target.stun = target.root = target.push = target.calm = 0;
       target.barrier = 0;
       target.barrierTime = 0;
@@ -295,8 +298,18 @@ export class SpellTargetEffects {
         target.status.blinded = Math.max(target.status.blinded ?? 0, DARKNESS_RULES.blindDurationSeconds);
       }
     }
-    const modified = amount * affect(target.status, ids) * strike(target, ids);
+    if (target.faction === 'enemy' && target.hp > 0 && ids.includes('chaos')) {
+      target.status.chaotic = Math.max(target.status.chaotic ?? 0, CHAOS_RULES.disorientDurationSeconds);
+    }
+    if (target.faction === 'enemy' && target.hp > 0 && ids.includes('arcane')) {
+      target.status.arcaneCharge = Math.max(target.status.arcaneCharge ?? 0, ARCANE_RULES.chargeDurationSeconds);
+    }
+    const hasArcaneCharge = target.faction === 'enemy' && !ids.includes('arcane') &&
+      (target.status.arcaneCharge ?? 0) > 0;
+    const arcaneMultiplier = hasArcaneCharge ? ARCANE_RULES.nextSpellDamageMultiplier : 1;
+    const modified = amount * affect(target.status, ids) * strike(target, ids) * arcaneMultiplier;
     this.damage(target, modified);
+    if (hasArcaneCharge && modified > 0) target.status.arcaneCharge = 0;
     if (target.faction === 'enemy' && target.hp > 0 && modified > 0 && ids.includes('earth')) {
       target.root = Math.max(target.root, EARTH_RULES.staggerSeconds);
     }
