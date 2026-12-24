@@ -10,7 +10,7 @@ import { WaveCycle } from '../../domain/enemies/WaveCycle';
 import { EnemyProjectileSystem } from './EnemyProjectileSystem';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { areHostile } from '../../domain/combat/Factions';
-import { darknessAttackDamageMultiplier, darknessMovementMultiplier, wetMovementMultiplier, WIND_RULES } from '../../domain/magic/ElementalRules';
+import { chaosPhase, darknessAttackDamageMultiplier, darknessMovementMultiplier, wetMovementMultiplier, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Faction } from '../../domain/combat/Factions';
 
 export type Target = CombatTarget;
@@ -127,6 +127,20 @@ export class EnemySystem {
         canAttack: (squadOrders.get(enemy.id)?.canAttack ?? true) && enemy.stun <= 0 && enemy.status.frozen <= 0,
         isStunned: enemy.stun > 0 || enemy.status.frozen > 0,
       });
+      const chaos = chaosPhase(enemy.status.chaotic ?? 0, enemy.id);
+      if (chaos === 'reverse') {
+        action.move = -action.move;
+        action.strafe *= 0.5;
+        action.attack = false;
+      } else if (chaos === 'sidestep') {
+        action.move = 0;
+        action.strafe = (enemy.brain.orbitDirection ?? (enemy.id % 2 ? -1 : 1)) * 1.2;
+        action.attack = false;
+      } else if (chaos === 'hesitate') {
+        action.move *= 0.25;
+        action.strafe *= 0.25;
+        action.attack = false;
+      }
       const canMove = enemy.status.frozen <= 0 && enemy.stun <= 0 && enemy.root <= 0;
       const wetFactor = wetMovementMultiplier(enemy.status);
       const darknessFactor = darknessMovementMultiplier(enemy.status);
