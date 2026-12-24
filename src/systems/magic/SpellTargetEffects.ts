@@ -156,6 +156,8 @@ export class SpellTargetEffects {
   }
 
   private applyWindImpulse(target: CombatTarget, origin: Point, power: number) {
+    if (target.faction !== 'enemy' || target.hp <= 0) return;
+    target.push = Math.max(target.push, WIND_RULES.pushDurationSeconds);
     this.applyImpulse(target, createWindKnockback(target, origin, power));
   }
 
