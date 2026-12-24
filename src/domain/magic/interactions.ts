@@ -84,7 +84,8 @@ export function affect(state: Status, ids: readonly string[]) {
   if (has('ice')) {
     state.burning = 0;
     state.wet = 0;
-    state.frozen = Math.max(state.frozen, ICE_RULES.freezeDurationSeconds);
+    if (has('fire')) state.frozen = 0;
+    else state.frozen = Math.max(state.frozen, ICE_RULES.freezeDurationSeconds);
   }
   return multiplier;
 }
