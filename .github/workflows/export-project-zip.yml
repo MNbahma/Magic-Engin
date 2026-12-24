@@ -16,14 +16,14 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
-      - name: Create project archive
+      - name: Create project archive outside the source tree
         run: |
-          zip -rq Runebound_Full_Project.zip . \
+          zip -rq "$RUNNER_TEMP/Runebound_Full_Project.zip" . \
             -x ".git/*" "node_modules/*" "dist/*" "coverage/*"
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4
         with:
           name: Runebound_Full_Project
-          path: Runebound_Full_Project.zip
+          path: ${{ runner.temp }}/Runebound_Full_Project.zip
           if-no-files-found: error
           retention-days: 7
