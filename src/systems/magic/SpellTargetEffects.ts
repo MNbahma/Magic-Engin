@@ -97,7 +97,7 @@ export class SpellTargetEffects {
           fire: surfaces.burningAt(target.x, target.z),
         });
         refreshIceSurfaceContact(target.status, surfaces.iceAt(target.x, target.z));
-        if (target.faction === 'enemy' && surfaces.rootingAt(target.x, target.z)) {
+        if (target.faction === 'enemy' && surfaces.rootingAt?.(target.x, target.z)) {
           target.root = Math.max(target.root, WOOD_RULES.surfaceContactRefreshSeconds);
         }
       }
