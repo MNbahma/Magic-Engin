@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 import { FIRE_RULES, ICE_RULES, WATER_RULES, inside, reactSurface, type Surface } from '../../domain/magic/interactions';
-import { EARTH_RULES } from '../../domain/magic/ElementalRules';
+import { EARTH_RULES, WOOD_RULES } from '../../domain/magic/ElementalRules';
 
 type Disc = THREE.Mesh<THREE.CircleGeometry, THREE.MeshStandardMaterial>;
 type WaterPool = Surface & { mesh: Disc; age: number; targetRadius: number };
 type FirePatch = { x: number; z: number; radius: number; life: number; age: number };
+type BramblePatch = { x: number; z: number; radius: number; life: number; age: number; mesh: Disc };
 type Wall = { mesh: THREE.Mesh; remove: () => void; life: number };
 
 /** Owns bounded water pools, ignition patches and temporary earth walls. */
@@ -13,6 +14,7 @@ export class Surfaces {
   readonly group = new THREE.Group();
   private pools: WaterPool[] = [];
   private firePatches: (FirePatch & { mesh: Disc })[] = [];
+  private brambles: BramblePatch[] = [];
   private walls: Wall[] = [];
   private disc = new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2);
   private block = new THREE.BoxGeometry(3, 2, 0.6);
@@ -23,6 +25,7 @@ export class Surfaces {
   get waterPoolCount() { return this.pools.filter((pool) => pool.kind === 'water').length; }
   get icePatchCount() { return this.pools.filter((pool) => pool.kind === 'ice').length; }
   get firePatchCount() { return this.firePatches.length; }
+  get bramblePatchCount() { return this.brambles.length; }
   get earthWallCount() { return this.walls.length; }
 
   private addPond() { this.addWater(-5, -5, 2.2, Infinity, false); }
@@ -108,6 +111,29 @@ export class Surfaces {
     return true;
   }
 
+  /** Adds or refreshes one bounded thorn patch. Nearby patches merge. */
+  private growBramble(at: THREE.Vector3, radius: number = WOOD_RULES.brambleRadius) {
+    if (this.disposed || ![at.x, at.z, radius].every(Number.isFinite) || radius <= 0) return false;
+    const nearby = this.brambles.find((patch) =>
+      Math.hypot(patch.x - at.x, patch.z - at.z) <= Math.max(patch.radius, radius) + WOOD_RULES.brambleMergePadding);
+    if (nearby) {
+      nearby.radius = Math.max(nearby.radius, radius);
+      nearby.life = WOOD_RULES.brambleDurationSeconds;
+      nearby.mesh.scale.setScalar(nearby.radius);
+      return true;
+    }
+    if (this.brambles.length >= WOOD_RULES.maximumBramblePatches) this.removeBramblePatch(0);
+    const mesh: Disc = new THREE.Mesh(this.disc, new THREE.MeshStandardMaterial({
+      color: 0x5d963e, emissive: 0x1d3512, emissiveIntensity: 0.3,
+      transparent: true, opacity: 0.42, roughness: 1, depthWrite: false,
+    }));
+    mesh.position.set(at.x, 0.045, at.z);
+    mesh.scale.setScalar(radius);
+    this.group.add(mesh);
+    this.brambles.push({ x: at.x, z: at.z, radius, life: WOOD_RULES.brambleDurationSeconds, age: 0, mesh });
+    return true;
+  }
+
   /**
    * Water extinguishes overlapping flame patches. Fire melts ice and evaporates
    * temporary water pools; permanent arena water remains wet and cannot ignite.
@@ -118,6 +144,7 @@ export class Surfaces {
     const hasWater = ids.includes('water');
     const hasIce = ids.includes('ice');
     const hasFire = ids.includes('fire');
+    const hasWood = ids.includes('wood');
 
     for (let i = this.pools.length - 1; i >= 0; i--) {
       const pool = this.pools[i];
@@ -148,6 +175,7 @@ export class Surfaces {
     if (hasFire && !hasWater && !hasIce && !this.wetAt(at.x, at.z)) {
       this.ignite(at, Math.max(FIRE_RULES.patchRadius, radius * 0.75));
     }
+    if (hasWood) this.growBramble(at, Math.max(WOOD_RULES.brambleRadius, radius * 0.75));
     this.enforcePoolLimit('water');
     this.enforcePoolLimit('ice');
     return conducting;
@@ -177,6 +205,13 @@ export class Surfaces {
     patch.mesh.material.dispose();
   }
 
+  private removeBramblePatch(index: number) {
+    const [patch] = this.brambles.splice(index, 1);
+    if (!patch) return;
+    this.group.remove(patch.mesh);
+    patch.mesh.material.dispose();
+  }
+
   wetAt(x: number, z: number) {
     return this.pools.some((pool) => pool.kind === 'water' && inside(pool, x, z));
   }
@@ -187,6 +222,10 @@ export class Surfaces {
 
   burningAt(x: number, z: number) {
     return this.firePatches.some((patch) => Math.hypot(patch.x - x, patch.z - z) <= patch.radius);
+  }
+
+  rootingAt(x: number, z: number) {
+    return this.brambles.some((patch) => Math.hypot(patch.x - x, patch.z - z) <= patch.radius);
   }
 
   wall(at: THREE.Vector3, caster: THREE.Vector3) {
@@ -235,6 +274,14 @@ export class Surfaces {
       patch.mesh.scale.setScalar(patch.radius * (1 + Math.sin(patch.age * 11) * 0.025));
       if (patch.life <= 0) this.removeFirePatch(i);
     }
+    for (let i = this.brambles.length - 1; i >= 0; i--) {
+      const patch = this.brambles[i];
+      patch.life -= dt;
+      patch.age += dt;
+      patch.mesh.material.opacity = Math.max(0.2, 0.42 + Math.sin(patch.age * 8) * 0.025);
+      patch.mesh.scale.setScalar(patch.radius * (1 + Math.sin(patch.age * 5) * 0.02));
+      if (patch.life <= 0) this.removeBramblePatch(i);
+    }
     for (let i = this.walls.length - 1; i >= 0; i--) {
       this.walls[i].life -= dt;
       if (this.walls[i].life <= 0) this.removeWall(i);
@@ -244,6 +291,7 @@ export class Surfaces {
   clear() {
     while (this.pools.length) this.removePool(this.pools.length - 1);
     while (this.firePatches.length) this.removeFirePatch(this.firePatches.length - 1);
+    while (this.brambles.length) this.removeBramblePatch(this.brambles.length - 1);
     while (this.walls.length) this.removeWall(this.walls.length - 1);
   }
 
