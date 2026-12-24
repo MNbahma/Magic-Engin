@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { EARTH_RULES, LIGHTNING_RULES, WIND_RULES, createWindKnockback } from '../src/domain/magic/ElementalRules';
-import { ICE_RULES, noStatus, reactSurface, refreshIceSurfaceContact, type Surface } from '../src/domain/magic/interactions';
+import { ICE_RULES, WATER_RULES, noStatus, reactSurface, refreshIceSurfaceContact, type Surface } from '../src/domain/magic/interactions';
 import { PlayerElementalControl } from '../src/domain/player/PlayerElementalControl';
 import { strike, think } from '../src/domain/enemies/enemyAI';
 import { PlayerController } from '../src/systems/player/PlayerController';
@@ -267,7 +267,7 @@ test('ice surfaces freeze occupants, melt into water under fire, and expire', ()
   surfaces.impact(point, 1, ['fire']);
   assert.equal(surfaces.iceAt(0, 0), false);
   assert.equal(surfaces.wetAt(0, 0), true);
-  surfaces.update(ICE_RULES.surfaceDurationSeconds + 0.1);
+  surfaces.update(WATER_RULES.poolDurationSeconds + 0.1);
   assert.equal(surfaces.wetAt(0, 0), false);
   surfaces.dispose();
 });
