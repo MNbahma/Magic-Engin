@@ -27,11 +27,20 @@ export class Surfaces {
 
   private addPond() { this.addWater(-5, -5, 2.2, Infinity, false); }
 
-  private addWater(x: number, z: number, radius: number, life: number, expand = true) {
+  private addWater(
+    x: number,
+    z: number,
+    radius: number,
+    life: number,
+    expand = true,
+    kind: 'water' | 'ice' = 'water',
+  ) {
     if (this.disposed || ![x, z, radius].every(Number.isFinite) ||
         !(Number.isFinite(life) || life === Infinity) || radius <= 0 || life <= 0) return null;
-    if (this.pools.length >= WATER_RULES.maximumPools) {
-      const oldestFinite = this.pools.findIndex((pool) => Number.isFinite(pool.life));
+    const count = kind === 'water' ? this.waterPoolCount : this.icePatchCount;
+    const maximum = kind === 'water' ? WATER_RULES.maximumPools : ICE_RULES.maximumPatches;
+    if (count >= maximum) {
+      const oldestFinite = this.pools.findIndex((pool) => pool.kind === kind && Number.isFinite(pool.life));
       if (oldestFinite < 0) return null;
       this.removePool(oldestFinite);
     }
@@ -44,7 +53,7 @@ export class Surfaces {
     mesh.scale.setScalar(initialRadius);
     this.group.add(mesh);
     const pool: WaterPool = {
-      x, z, radius: initialRadius, targetRadius: radius, age, life, kind: 'water', mesh,
+      x, z, radius: initialRadius, targetRadius: radius, age, life, kind, mesh,
     };
     this.pools.push(pool);
     return pool;
@@ -68,9 +77,8 @@ export class Surfaces {
       if (oldestIce < 0) break;
       this.removePool(oldestIce);
     }
-    const pool = this.addWater(at.x, at.z, radius, life, false);
+    const pool = this.addWater(at.x, at.z, radius, life, false, 'ice');
     if (!pool) return false;
-    pool.kind = 'ice';
     pool.mesh.material.color.set(0xd6f4ff);
     pool.mesh.material.emissive.set(0x5ca7d1);
     pool.mesh.material.emissiveIntensity = 0.18;
