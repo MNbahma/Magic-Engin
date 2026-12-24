@@ -35,8 +35,10 @@ test('Chaos applies a timed disorientation only to hostile targets', () => {
 
   assert.equal(enemy.hp, 83);
   assert.equal(enemy.status.chaotic, CHAOS_RULES.disorientDurationSeconds);
-  assert.equal(ally.hp, 100);
+  // Friendly Fire keeps its existing direct-damage behavior; Chaos status remains hostile-only.
+  assert.equal(ally.hp, 83);
   assert.equal(ally.status.chaotic, 0);
+  assert.equal(neutral.hp, 83);
   assert.equal(neutral.status.chaotic, 0);
 
   effects.update(1.25, noSurfaces);
