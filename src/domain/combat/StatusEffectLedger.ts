@@ -93,7 +93,7 @@ export class StatusEffectLedger {
         const elapsed = Math.min(dt, layer.remaining);
         const amount = layer.damagePerSecond * elapsed;
         if (amount > 0 && onDamage(targetId, amount, { ...layer }) === false) {
-          this.bleeding.delete(targetId);
+          this.removeTarget(targetId);
           break;
         }
         // A callback may remove the target while damage is being applied.
