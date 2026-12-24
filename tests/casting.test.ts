@@ -11,12 +11,20 @@ test('mana is spent, then regenerates only when not channeling', () => {
   v.update(1, false);
   assert.equal(v.mana, 58);
 });
-test('a shield blocks damage and health stops at 0', () => {
+test('a temporary shield absorbs a bounded amount before health takes damage', () => {
   const v = new Vitals();
-  v.shield = 1;
-  v.hurt(50);
-  assert.equal(v.health, 100);
-  v.update(2, false);
+  v.grantShield(25, 1);
+  v.hurt(40);
+  assert.equal(v.barrier, 0);
+  assert.equal(v.health, 85);
+  v.hurt(10);
+  assert.equal(v.health, 75);
+
+  v.grantShield(30, 1);
+  v.update(1.1, false);
+  assert.equal(v.barrier, 0);
+  v.hurt(10);
+  assert.equal(v.health, 65);
   v.hurt(500);
   assert.equal(v.health, 0);
 });

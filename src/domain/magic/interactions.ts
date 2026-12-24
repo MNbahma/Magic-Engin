@@ -26,6 +26,14 @@ export const WATER_RULES = {
   knockbackDurationSeconds: 0.2,
 } as const;
 
+export const ICE_RULES = {
+  freezeDurationSeconds: 1.8,
+  surfaceRefreshSeconds: 0.2,
+  surfaceDurationSeconds: 8,
+  patchRadius: 1.5,
+  maximumPatches: 8,
+} as const;
+
 export const noStatus = () => ({ wet: 0, burning: 0, frozen: 0 });
 export type Status = ReturnType<typeof noStatus>;
 export interface Surface { x: number; z: number; radius: number; kind: 'water' | 'ice'; life: number }
@@ -41,6 +49,14 @@ export function refreshSurfaceContact(state: Status, contact: { water: boolean; 
   if (contact.fire && state.wet <= 0) {
     state.burning = Math.max(state.burning, FIRE_RULES.surfaceContactRefreshSeconds);
   }
+}
+
+/** Refreshes short freeze contact while a target remains inside an ice surface. */
+export function refreshIceSurfaceContact(state: Status, insideIce: boolean) {
+  if (!insideIce) return;
+  state.wet = 0;
+  state.burning = 0;
+  state.frozen = Math.max(state.frozen, ICE_RULES.surfaceRefreshSeconds);
 }
 
 /** Water wins over fire in a combined cast. Fire meeting a wet target consumes Wet and deals half direct damage. */
@@ -67,10 +83,9 @@ export function affect(state: Status, ids: readonly string[]) {
   }
   if (has('ice')) {
     state.burning = 0;
-    if (state.wet > 0) {
-      state.wet = 0;
-      state.frozen = 3;
-    }
+    state.wet = 0;
+    if (has('fire')) state.frozen = 0;
+    else state.frozen = Math.max(state.frozen, ICE_RULES.freezeDurationSeconds);
   }
   return multiplier;
 }
@@ -90,8 +105,17 @@ export function tick(state: Status, dt: number) {
 
 export function reactSurface(s: Surface, ids: readonly string[]): 'conduct' | 'remove' | null {
   const has = (id: string) => ids.includes(id);
-  if (s.kind === 'ice') { if (has('fire')) s.kind = 'water'; return null; }
-  if (has('ice')) { s.kind = 'ice'; return null; }
+  if (s.kind === 'ice') {
+    if (has('fire')) {
+      s.kind = 'water';
+      return has('lightning') ? 'conduct' : null;
+    }
+    return has('lightning') ? 'conduct' : null;
+  }
+  if (has('ice')) {
+    s.kind = 'ice';
+    return has('lightning') ? 'conduct' : null;
+  }
   if (has('fire') && !has('water')) return s.life === Infinity ? null : 'remove';
   return has('lightning') ? 'conduct' : null;
 }

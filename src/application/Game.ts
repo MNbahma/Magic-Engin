@@ -280,6 +280,7 @@ export class Game {
           this.camera.yaw,
           this.aim,
           this.casting.playerMovementMultiplier(this.player.position),
+          this.casting.playerControlLocked,
         );
         const wave = this.enemies.update(ENGINE_CONFIG.fixedStepSeconds, this.player.model.position, (amount) => {
           if (this.player.hit()) {
