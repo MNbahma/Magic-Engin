@@ -3,7 +3,7 @@ import { StatusEffectLedger } from '../../domain/combat/StatusEffectLedger';
 import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, refreshIceSurfaceContact, refreshSurfaceContact, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
-import { createWaterKnockback, createWindKnockback, EARTH_RULES, ICE_RULES, LIGHTNING_RULES, WIND_RULES } from '../../domain/magic/ElementalRules';
+import { createWaterKnockback, createWindKnockback, EARTH_RULES, LIGHTNING_RULES, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Surfaces } from './Surfaces';
 
 export interface TargetSpellEffect {
