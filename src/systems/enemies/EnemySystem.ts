@@ -10,7 +10,7 @@ import { WaveCycle } from '../../domain/enemies/WaveCycle';
 import { EnemyProjectileSystem } from './EnemyProjectileSystem';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { areHostile } from '../../domain/combat/Factions';
-import { wetMovementMultiplier, WIND_RULES } from '../../domain/magic/ElementalRules';
+import { darknessAttackDamageMultiplier, darknessMovementMultiplier, wetMovementMultiplier, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Faction } from '../../domain/combat/Factions';
 
 export type Target = CombatTarget;
@@ -129,19 +129,21 @@ export class EnemySystem {
       });
       const canMove = enemy.status.frozen <= 0 && enemy.stun <= 0 && enemy.root <= 0;
       const wetFactor = wetMovementMultiplier(enemy.status);
-      let speed = canMove ? action.move * stats.speed * wetFactor : 0;
-      let strafeSpeed = canMove ? action.strafe * stats.speed * 0.65 * wetFactor : 0;
+      const darknessFactor = darknessMovementMultiplier(enemy.status);
+      let speed = canMove ? action.move * stats.speed * wetFactor * darknessFactor : 0;
+      let strafeSpeed = canMove ? action.strafe * stats.speed * 0.65 * wetFactor * darknessFactor : 0;
 
       if (action.attack && enemy.stun <= 0 && enemy.status.frozen <= 0) {
+        const attackDamage = stats.damage * darknessAttackDamageMultiplier(enemy.status);
         if (enemy.kind === 'ranged') {
           if (hasLineOfSight !== false) {
-            this.projectiles.spawn(origin, direction, stats.damage, enemy.walker.collider);
+            this.projectiles.spawn(origin, direction, attackDamage, enemy.walker.collider);
           }
         } else if (distance <= stats.range + 0.4) {
           const obstruction = this.physics.raycast(origin, direction, distance, enemy.walker.collider);
           if (obstruction === null || obstruction >= distance - 0.8) {
-            if (target.id === -1) hurt(stats.damage);
-            else damageAlly(target.id, stats.damage);
+            if (target.id === -1) hurt(attackDamage);
+            else damageAlly(target.id, attackDamage);
           }
         }
       }
