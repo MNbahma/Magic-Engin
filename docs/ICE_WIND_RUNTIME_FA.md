@@ -9,7 +9,7 @@ This pass completes independent first-release runtime behaviour for Ice and Wind
 - A direct Ice hit freezes a dry hostile target for 1.8 seconds; it also clears Wet and Burning.
 - A frozen enemy cannot move or begin/complete an attack wind-up.
 - Ice ground contact creates a pale-blue frozen surface with a 1.5-metre base radius and an 8-second lifetime.
-- Ice surfaces merge when placed close together and are capped at 8 ice patches. The arena still shares the overall bounded surface-pool capacity.
+- Ice surfaces merge when placed close together and are capped independently at 8 ice patches. Water keeps its own separate cap of 8 pools.
 - A target standing on an ice surface has its freeze contact refreshed briefly; leaving the surface lets the freeze expire.
 - The player is also frozen by ice-surface contact. Player movement, dodge and spell casting are disabled while frozen; the state clears after leaving the patch and its short contact timer expires.
 - Fire melts an ice surface into ordinary water. Ice does not count as a Wet surface.
