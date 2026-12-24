@@ -129,9 +129,9 @@ export class Surfaces {
       }
     }
 
-    if ((hasWater || hasIce) && !touchedPool) {
+    if ((hasWater || (hasIce && !hasFire)) && !touchedPool) {
       const targetRadius = Math.max(hasIce ? ICE_RULES.patchRadius : 1.2, radius * 0.8);
-      if (hasIce) this.freeze(at, targetRadius, ICE_RULES.surfaceDurationSeconds);
+      if (hasIce && !hasFire) this.freeze(at, targetRadius, ICE_RULES.surfaceDurationSeconds);
       else this.addWater(at.x, at.z, targetRadius, WATER_RULES.poolDurationSeconds);
     }
     if (hasFire && !hasWater && !hasIce && !this.wetAt(at.x, at.z)) {
