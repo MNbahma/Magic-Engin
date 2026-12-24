@@ -2,8 +2,8 @@ import { applyHitPointDelta, resolveDamage } from '../../domain/combat/DamageSys
 import { StatusEffectLedger } from '../../domain/combat/StatusEffectLedger';
 import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
-import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, refreshSurfaceContact, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
-import { createWaterKnockback, EARTH_RULES, LIGHTNING_RULES } from '../../domain/magic/ElementalRules';
+import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, refreshIceSurfaceContact, refreshSurfaceContact, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
+import { createWaterKnockback, createWindKnockback, EARTH_RULES, ICE_RULES, LIGHTNING_RULES, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Surfaces } from './Surfaces';
 
 export interface TargetSpellEffect {
@@ -38,6 +38,7 @@ export class SpellTargetEffects {
       touchedTargets.push(target);
       this.applySpellDamage(target, directDamage, spell.ids);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, origin, power);
+      if (spell.ids.includes('wind')) this.applyWindImpulse(target, origin, power);
     }
     this.applyLightningChain(touchedTargets, origin, directDamage, spell.ids);
   }
@@ -50,6 +51,7 @@ export class SpellTargetEffects {
       touchedTargets.push(target);
       this.applySpellDamage(target, directDamage, spell.ids);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, at, power * scale);
+      if (spell.ids.includes('wind')) this.applyWindImpulse(target, at, power * scale);
     }
     this.applyLightningChain(touchedTargets, at, directDamage, spell.ids);
   }
@@ -59,6 +61,7 @@ export class SpellTargetEffects {
       if (!inside(pool, target.x, target.z)) continue;
       this.applySpellDamage(target, spell.damage * power * scale, spell.ids);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, pool, power * scale);
+      if (spell.ids.includes('wind')) this.applyWindImpulse(target, pool, power * scale);
     }
   }
 
@@ -76,6 +79,7 @@ export class SpellTargetEffects {
           water: surfaces.wetAt(target.x, target.z),
           fire: surfaces.burningAt(target.x, target.z),
         });
+        refreshIceSurfaceContact(target.status, surfaces.iceAt(target.x, target.z));
       }
     }
 
@@ -148,9 +152,16 @@ export class SpellTargetEffects {
   }
 
   private applyWaterImpulse(target: CombatTarget, origin: Point, power: number) {
-    if (target.faction !== 'enemy' || target.hp <= 0) return;
-    const impulse = createWaterKnockback(target, origin, power);
-    if (!impulse) return;
+    this.applyImpulse(target, createWaterKnockback(target, origin, power));
+  }
+
+  private applyWindImpulse(target: CombatTarget, origin: Point, power: number) {
+    this.applyImpulse(target, createWindKnockback(target, origin, power));
+  }
+
+  /** Combines simultaneous water/wind forces without multiplying speed frame by frame. */
+  private applyImpulse(target: CombatTarget, impulse: ReturnType<typeof createWaterKnockback>) {
+    if (target.faction !== 'enemy' || target.hp <= 0 || !impulse) return;
     const previous = target.knockback;
     if (previous && previous.remaining > 0) {
       const x = previous.x * previous.speed + impulse.x * impulse.speed;
@@ -160,7 +171,7 @@ export class SpellTargetEffects {
         target.knockback = {
           x: x / length,
           z: z / length,
-          speed: Math.min(WATER_RULES.knockbackSpeed * 1.25, length),
+          speed: Math.min(Math.max(WATER_RULES.knockbackSpeed, WIND_RULES.pushSpeed) * 1.25, length),
           remaining: Math.max(previous.remaining, impulse.remaining),
         };
         return;
