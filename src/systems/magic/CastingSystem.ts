@@ -4,11 +4,13 @@ import type { InputManager } from '../../infrastructure/browser/InputManager';
 import type { PhysicsSystem } from '../../infrastructure/physics/PhysicsSystem';
 import { backlashChance, blend, makeRandom, Vitals } from '../../domain/magic/casting';
 import { resolveSpell, type Spell } from '../../domain/magic/combine';
-import { affect, FRIENDLY_FIRE, inside, noStatus, tick } from '../../domain/magic/interactions';
+import { affect, FRIENDLY_FIRE, inside, noStatus, refreshIceSurfaceContact, refreshSurfaceContact, tick } from '../../domain/magic/interactions';
+import { EARTH_RULES, SHIELD_RULES, wetMovementMultiplier } from '../../domain/magic/ElementalRules';
 import { SpellTargetEffects } from './SpellTargetEffects';
 import { SpellVisualPool, type SpellOrb } from './SpellVisualPool';
 import type { SpellQueue } from '../../domain/magic/SpellQueue';
 import { Surfaces } from './Surfaces';
+import { PlayerElementalControl } from '../../domain/player/PlayerElementalControl';
 
 type Cast = Spell & { color: number };
 type Orb = SpellOrb;
@@ -27,6 +29,7 @@ export class CastingSystem {
   private channel: Cast | null = null;
   private channelTime = 0;
   private status = noStatus();
+  private elementalControl = new PlayerElementalControl();
   private surfaces: Surfaces;
   private shots: { mesh: Orb; dir: THREE.Vector3; spell: Cast; life: number }[] = [];
   private flashes: { mesh: Orb; age: number; radius: number }[] = [];
@@ -45,7 +48,7 @@ export class CastingSystem {
     body.castShadow = true;
     bar.position.y = 1.3;
     body.add(bar);
-    return { id: -(index + 1), x, z, hp: 200, body, bar, status: noStatus(), max: 200, dummy: true,
+    return { id: -(index + 1), faction: 'neutral' as const, x, z, hp: 200, body, bar, status: noStatus(), max: 200, dummy: true,
       color: 0xc79a5b, resist: {}, stun: 0, root: 0, push: 0, calm: 0 };
   });
   onSpellCast: (spell: Spell) => void = () => {};
@@ -66,11 +69,25 @@ export class CastingSystem {
     }
   }
 
+  get playerControlLocked() { return this.elementalControl.movementLocked; }
+
+  /** Current movement factor from the player's Wet status or water-surface contact. */
+  playerMovementMultiplier(position: { x: number; z: number }) {
+    const wet = this.status.wet > 0 || this.surfaces.wetAt(position.x, position.z);
+    return wetMovementMultiplier({ wet: wet ? 1 : 0 });
+  }
+
   update(dt: number, input: InputManager, queue: SpellQueue, player: THREE.Vector3, aim: THREE.Vector3) {
     if (this.disposed || !Number.isFinite(dt) || dt <= 0) return false;
+    this.elementalControl.update(dt);
     const kind: Kind | null = input.consume('Mouse0') ? 'aim' : input.consume('Mouse2') ? 'ground'
       : input.consume('KeyT') ? 'self' : input.consume('KeyV') ? 'burst' : null;
-    const cast = !!kind && !this.channel && this.begin(kind, queue, player, aim);
+    if (this.elementalControl.castingLocked) {
+      this.channel = null;
+      this.channelTime = 0;
+    }
+    const cast = !!kind && !this.channel && !this.elementalControl.castingLocked &&
+      this.begin(kind, queue, player, aim);
 
     this.channelTime += dt;
     if (this.channel && ((!input.keys.has('Mouse0') && this.channelTime > 0.25) || !this.vitals.spend(this.channel.cost * 0.6 * dt))) {
@@ -107,7 +124,7 @@ export class CastingSystem {
       if (flash.age > 0.35) { this.drop(flash.mesh); this.flashes.splice(i, 1); }
     }
     this.react(dt, player);
-    this.dome.visible = this.vitals.shield > 0;
+    this.dome.visible = this.vitals.shield > 0 && this.vitals.barrier > 0;
     this.dome.position.copy(player).y += 0.9;
     this.messageTime -= dt;
     if (this.messageTime <= 0) this.message = '';
@@ -129,13 +146,33 @@ export class CastingSystem {
       this.channel = spell;
       this.channelTime = 0;
     } else if (kind === 'self' || (kind === 'aim' && spell.delivery === 'سپر')) {
-      if (spell.statuses.includes('محافظت')) this.vitals.shield = 4;
-      this.vitals.heal(spell.heal);
+      if (spell.ids.includes('shield')) {
+        const points = SHIELD_RULES.barrierPoints * this.spellPowerMultiplier;
+        this.vitals.grantShield(points, SHIELD_RULES.durationSeconds);
+        this.targetEffects.grantAllyBarrier(
+          { x: player.x, z: player.z },
+          SHIELD_RULES.allyRadius,
+          points,
+          SHIELD_RULES.durationSeconds,
+        );
+      }
+      this.vitals.heal(spell.heal * this.spellPowerMultiplier);
       affect(this.status, spell.ids);
       if (FRIENDLY_FIRE) this.vitals.hurt(spell.damage * 0.5 * this.spellPowerMultiplier);
     } else if (kind === 'burst') this.burst(player, 4, spell, 1, player);
     else if (kind === 'ground' && spell.ids.includes('earth') && !spell.ids.includes('fire')) {
-      this.surfaces.wall(this.inRange(player, aim), player);
+      const impact = this.inRange(player, aim);
+      this.surfaces.wall(impact, player);
+      this.targetEffects.applyBurst(
+        impact,
+        EARTH_RULES.groundImpactRadius,
+        spell,
+        EARTH_RULES.groundImpactDamageScale,
+        this.spellPowerMultiplier,
+      );
+      if (FRIENDLY_FIRE && Math.hypot(player.x - impact.x, player.z - impact.z) <= EARTH_RULES.groundImpactRadius) {
+        this.elementalControl.applyEarthRoot();
+      }
     } else if (kind === 'ground') {
       const mesh = this.take(spell.color, 0.35);
       mesh.position.copy(this.inRange(player, aim)).y = 0.05;
@@ -175,7 +212,9 @@ export class CastingSystem {
 
   private burst(at: THREE.Vector3, radius: number, spell: Cast, scale: number, player: THREE.Vector3) {
     this.targetEffects.applyBurst(at, radius, spell, scale, this.spellPowerMultiplier);
-    if (Math.hypot(player.x - at.x, player.z - at.z) <= radius) this.vitals.heal(spell.heal * scale);
+    if (Math.hypot(player.x - at.x, player.z - at.z) <= radius) {
+      this.vitals.heal(spell.heal * this.spellPowerMultiplier * scale);
+    }
     if (FRIENDLY_FIRE && at !== player && Math.hypot(player.x - at.x, player.z - at.z) <= radius) {
       this.vitals.hurt(Math.max(0, spell.damage - spell.heal) * this.spellPowerMultiplier * 0.3 * scale);
       affect(this.status, spell.ids);
@@ -192,6 +231,7 @@ export class CastingSystem {
       this.targetEffects.applyConduct(pool, spell, scale, this.spellPowerMultiplier);
       if (FRIENDLY_FIRE && inside(pool, player.x, player.z)) {
         this.vitals.hurt(spell.damage * this.spellPowerMultiplier * 0.5 * scale);
+        if (spell.ids.includes('lightning')) this.elementalControl.applyLightningShock();
       }
     }
   }
@@ -199,11 +239,14 @@ export class CastingSystem {
   private react(dt: number, player: THREE.Vector3) {
     this.surfaces.update(dt);
     this.targetEffects.update(dt, this.surfaces);
-    if (this.surfaces.wetAt(player.x, player.z)) {
-      this.status.wet = Math.max(this.status.wet, 0.2);
-      this.status.burning = 0;
-    }
+    refreshSurfaceContact(this.status, {
+      water: this.surfaces.wetAt(player.x, player.z),
+      fire: this.surfaces.burningAt(player.x, player.z),
+    });
+    refreshIceSurfaceContact(this.status, this.surfaces.iceAt(player.x, player.z));
+    const freezeRemaining = this.status.frozen;
     this.vitals.hurt(tick(this.status, dt));
+    if (freezeRemaining > 0) this.elementalControl.applyIceFreeze(freezeRemaining);
   }
 
   private direction(from: THREE.Vector3, to: THREE.Vector3) {
@@ -231,6 +274,7 @@ export class CastingSystem {
     if (restoreTerrain) this.surfaces.reset();
     else this.surfaces.clear();
     this.status = noStatus();
+    this.elementalControl.reset();
     this.targetEffects.reset();
   }
 
