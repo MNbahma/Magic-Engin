@@ -15,7 +15,7 @@ export type CombatTarget = Reactor & {
   dummy: boolean;
   color: number;
   status: Status;
-  /** Optional external force, currently produced by water pressure. */
+  /** Optional Rapier-consumed external force from water, wind or spatial folding. */
   knockback?: KnockbackImpulse;
   /** Temporary barrier granted by Shield; it absorbs incoming damage before health. */
   barrier?: number;

@@ -3,7 +3,7 @@ import { StatusEffectLedger } from '../../domain/combat/StatusEffectLedger';
 import { strike } from '../../domain/enemies/enemyAI';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { affect, FIRE_RULES, FRIENDLY_FIRE, inside, refreshIceSurfaceContact, refreshSurfaceContact, tick, WATER_RULES, type Surface } from '../../domain/magic/interactions';
-import { createWaterKnockback, createWindKnockback, DARKNESS_RULES, EARTH_RULES, LIGHTNING_RULES, LIGHT_RULES, SHIELD_RULES, WIND_RULES } from '../../domain/magic/ElementalRules';
+import { createSpacePull, createWaterKnockback, createWindKnockback, DARKNESS_RULES, EARTH_RULES, LIGHTNING_RULES, LIGHT_RULES, SHIELD_RULES, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Surfaces } from './Surfaces';
 
 export interface TargetSpellEffect {
@@ -40,6 +40,7 @@ export class SpellTargetEffects {
       if (spell.heal > 0) this.healAlly(target, spell.heal * power * 1.2 * dt);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, origin, power);
       if (spell.ids.includes('wind')) this.applyWindImpulse(target, origin, power);
+      if (spell.ids.includes('space')) this.applySpacePull(target, origin, power);
     }
     this.applyLightningChain(touchedTargets, origin, directDamage, spell.ids);
   }
@@ -54,6 +55,7 @@ export class SpellTargetEffects {
       if (spell.heal > 0) this.healAlly(target, spell.heal * power * scale);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, at, power * scale);
       if (spell.ids.includes('wind')) this.applyWindImpulse(target, at, power * scale);
+      if (spell.ids.includes('space')) this.applySpacePull(target, at, power * scale);
     }
     this.applyLightningChain(touchedTargets, at, directDamage, spell.ids);
   }
@@ -65,16 +67,26 @@ export class SpellTargetEffects {
       if (spell.heal > 0) this.healAlly(target, spell.heal * power * scale);
       if (spell.ids.includes('water')) this.applyWaterImpulse(target, pool, power * scale);
       if (spell.ids.includes('wind')) this.applyWindImpulse(target, pool, power * scale);
+      if (spell.ids.includes('space')) this.applySpacePull(target, pool, power * scale);
     }
   }
 
   update(dt: number, surfaces: Surfaces) {
-    this.timedStatuses.advance(dt, (targetId, amount) => {
-      const target = this.targets.find((item) => item.id === targetId);
-      if (!target || target.hp <= 0 || target.faction !== 'enemy') return false;
-      this.damage(target, amount);
-      return target.hp > 0;
-    });
+    this.timedStatuses.advance(
+      dt,
+      (targetId, amount) => {
+        const target = this.targets.find((item) => item.id === targetId);
+        if (!target || target.hp <= 0 || target.faction !== 'enemy') return false;
+        this.damage(target, amount);
+        return target.hp > 0;
+      },
+      (targetId, amount) => {
+        const target = this.targets.find((item) => item.id === targetId);
+        if (!target || target.hp <= 0 || target.faction !== 'enemy') return false;
+        this.damage(target, amount);
+        return target.hp > 0;
+      },
+    );
 
     for (const target of this.targets) {
       target.barrierTime = Math.max(0, (target.barrierTime ?? 0) - dt);
@@ -95,9 +107,10 @@ export class SpellTargetEffects {
       const { frozen, burning, wet } = target.status;
       const blinded = (target.status.blinded ?? 0) > 0;
       const illuminated = (target.status.illuminated ?? 0) > 0;
+      const decaying = this.timedStatuses.getDecayRemaining(target.id) > 0;
       target.body.material.color.set((target.barrierTime ?? 0) > 0 && (target.barrier ?? 0) > 0 ? 0xf2c94c :
         frozen > 0 ? 0xbfeaff : burning > 0 ? 0xff6a2b :
-        blinded ? 0x4c3766 : illuminated ? 0xffe7a3 :
+        decaying ? 0x8a7a55 : blinded ? 0x4c3766 : illuminated ? 0xffe7a3 :
         target.stun > 0 ? 0xffe36b : target.root > 0 ? 0xb18a5a :
         wet > 0 ? 0x4d7fc4 : target.color);
       if (target.hp <= 0) this.burnSpreadTimers.delete(target.id);
@@ -137,6 +150,10 @@ export class SpellTargetEffects {
 
   getBleedingStacks(targetId: number) {
     return this.timedStatuses.getBleedingStacks(targetId);
+  }
+
+  getDecayRemaining(targetId: number) {
+    return this.timedStatuses.getDecayRemaining(targetId);
   }
 
   private advanceFireSpread(dt: number) {
@@ -188,7 +205,12 @@ export class SpellTargetEffects {
     this.applyImpulse(target, createWindKnockback(target, origin, power));
   }
 
-  /** Combines simultaneous water/wind forces without multiplying speed frame by frame. */
+  private applySpacePull(target: CombatTarget, anchor: Point, power: number) {
+    if (target.faction !== 'enemy' || target.hp <= 0) return;
+    this.applyImpulse(target, createSpacePull(target, anchor, power));
+  }
+
+  /** Combines water, wind and spatial-fold forces without unbounded speed growth. */
   private applyImpulse(target: CombatTarget, impulse: ReturnType<typeof createWaterKnockback>) {
     if (target.faction !== 'enemy' || target.hp <= 0 || !impulse) return;
     const previous = target.knockback;
@@ -276,6 +298,9 @@ export class SpellTargetEffects {
     }
     if (target.faction === 'enemy' && target.hp > 0 && modified > 0 && ids.includes('blood')) {
       this.timedStatuses.applyBleeding(target.id);
+    }
+    if (target.faction === 'enemy' && target.hp > 0 && modified > 0 && ids.includes('decay')) {
+      this.timedStatuses.applyDecay(target.id);
     }
   }
 

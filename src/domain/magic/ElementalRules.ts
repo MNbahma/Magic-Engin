@@ -42,6 +42,26 @@ export const DARKNESS_RULES = {
   attackDamageMultiplier: 0.6,
 } as const;
 
+export const SPACE_RULES = {
+  pullSpeed: 6.5,
+  pullDurationSeconds: 0.3,
+} as const;
+
+/** Creates an inward spatial-fold impulse directed toward the cast anchor. */
+export function createSpacePull(target: Point2, anchor: Point2, power = 1): KnockbackImpulse | null {
+  if (![target.x, target.z, anchor.x, anchor.z, power].every(Number.isFinite) || power <= 0) return null;
+  const dx = anchor.x - target.x;
+  const dz = anchor.z - target.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 1e-5) return null;
+  return {
+    x: dx / distance,
+    z: dz / distance,
+    speed: SPACE_RULES.pullSpeed * Math.min(1.25, power),
+    remaining: SPACE_RULES.pullDurationSeconds,
+  };
+}
+
 /** Darkness slows enemies without freezing or cancelling their actions. */
 export function darknessMovementMultiplier(status: Pick<Status, 'blinded'>): number {
   return (status.blinded ?? 0) > 0 ? DARKNESS_RULES.movementMultiplier : 1;

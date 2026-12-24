@@ -12,7 +12,7 @@ export const PROFILES: Record<string, Profile> = {
   wind: p(5, 6, 'افشانه', 'پس‌رانی', 'MAT.AIR'), earth: p(16, 11, 'پرتابه', 'گیجی', 'MAT.SOIL'),
   metal: p(18, 12, 'پرتابه', 'خونریزی', 'MAT.METAL'), wood: p(10, 8, 'پرتابه', 'ریشه‌گیر', 'MAT.WOOD'),
   healing: p(0, 12, 'پرتو', undefined, 'DOM.BIO.LIFE', 15), decay: p(9, 11, 'میدان', 'پوسیدگی', 'DOM.BIO.DECAY'),
-  space: p(6, 14, 'میدان', 'جابه‌جایی'), blood: p(13, 10, 'پرتابه', 'خونریزی'),
+  space: p(6, 14, 'میدان', 'کشش فضایی'), blood: p(13, 10, 'پرتابه', 'خونریزی'),
   necromancy: p(10, 14, 'میدان', 'وحشت'), chaos: p(17, 13, 'میدان'),
   arcane: p(16, 12, 'پرتو'), shield: p(0, 10, 'سپر', 'محافظت'),
 };
