@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { EARTH_RULES, LIGHTNING_RULES } from '../src/domain/magic/ElementalRules';
-import { noStatus, reactSurface, type Surface } from '../src/domain/magic/interactions';
+import { EARTH_RULES, LIGHTNING_RULES, WIND_RULES, createWindKnockback } from '../src/domain/magic/ElementalRules';
+import { ICE_RULES, WATER_RULES, noStatus, reactSurface, refreshIceSurfaceContact, type Surface } from '../src/domain/magic/interactions';
 import { PlayerElementalControl } from '../src/domain/player/PlayerElementalControl';
 import { strike, think } from '../src/domain/enemies/enemyAI';
 import { PlayerController } from '../src/systems/player/PlayerController';
@@ -239,4 +239,90 @@ test('player controller stops movement and rejects dodge while hard-controlled',
 
   player.update(1 / 60, 0, aim, 1, false);
   assert.ok(moved > 0);
+});
+
+
+test('dry ice hits freeze enemies for the configured duration', () => {
+  const enemy = target(0);
+  const effects = new SpellTargetEffects([enemy]);
+  effects.applyBurst({ x: 0, z: 0 }, 1, { damage: 11, heal: 0, ids: ['ice'] }, 1, 1);
+  assert.equal(enemy.status.frozen, ICE_RULES.freezeDurationSeconds);
+  assert.equal(enemy.status.wet, 0);
+  assert.equal(enemy.status.burning, 0);
+});
+
+test('ice surfaces freeze occupants, melt into water under fire, and expire', () => {
+  const surfaces = new Surfaces({} as PhysicsSystem);
+  const point = new THREE.Vector3(0, 0, 0);
+  assert.deepEqual(surfaces.impact(point, 1, ['ice']), []);
+  assert.equal(surfaces.icePatchCount, 1);
+  assert.equal(surfaces.iceAt(0, 0), true);
+  assert.equal(surfaces.wetAt(0, 0), false);
+
+  const enemy = target(0, 0);
+  const effects = new SpellTargetEffects([enemy]);
+  effects.update(1 / 60, surfaces);
+  assert.ok(enemy.status.frozen > 0);
+
+  surfaces.impact(point, 1, ['fire']);
+  assert.equal(surfaces.iceAt(0, 0), false);
+  assert.equal(surfaces.wetAt(0, 0), true);
+  surfaces.update(WATER_RULES.poolDurationSeconds + 0.1);
+  assert.equal(surfaces.wetAt(0, 0), false);
+  surfaces.dispose();
+});
+
+test('ice surfaces remain within their independent patch cap', () => {
+  const surfaces = new Surfaces({} as PhysicsSystem);
+  for (let i = 0; i < ICE_RULES.maximumPatches + 3; i++) {
+    surfaces.impact(new THREE.Vector3(20 + i * 5, 0, 20), 0.1, ['ice']);
+  }
+  assert.equal(surfaces.icePatchCount, ICE_RULES.maximumPatches);
+  surfaces.dispose();
+});
+
+test('ice surface contact refreshes freeze and clears Wet/Burning', () => {
+  const status = noStatus();
+  status.wet = 2;
+  status.burning = 1;
+  refreshIceSurfaceContact(status, true);
+  assert.equal(status.wet, 0);
+  assert.equal(status.burning, 0);
+  assert.equal(status.frozen, ICE_RULES.surfaceRefreshSeconds);
+  const freeze = status.frozen;
+  refreshIceSurfaceContact(status, false);
+  assert.equal(status.frozen, freeze);
+});
+
+test('wind gust applies a directional impulse to hostile enemies only', () => {
+  const enemy = target(3, 4);
+  const ally = target(3, 4, 'undead');
+  const effects = new SpellTargetEffects([enemy, ally]);
+  effects.applyBurst({ x: 0, z: 0 }, 5, { damage: 5, heal: 0, ids: ['wind'] }, 1, 1);
+  assert.ok(Math.abs((enemy.knockback?.x ?? 0) - 0.6) < 1e-8);
+  assert.ok(Math.abs((enemy.knockback?.z ?? 0) - 0.8) < 1e-8);
+  assert.equal(enemy.knockback?.speed, WIND_RULES.pushSpeed);
+  assert.equal(enemy.knockback?.remaining, WIND_RULES.pushDurationSeconds);
+  assert.equal(enemy.push, WIND_RULES.pushDurationSeconds);
+  assert.equal(ally.knockback, undefined);
+  assert.equal(ally.push, 0);
+});
+
+test('wind impulse rejects zero-distance and invalid inputs', () => {
+  assert.equal(createWindKnockback({ x: 1, z: 1 }, { x: 1, z: 1 }), null);
+  assert.equal(createWindKnockback({ x: Number.NaN, z: 1 }, { x: 0, z: 0 }), null);
+});
+
+
+test('player ice freeze blocks movement and casting until its timer expires', () => {
+  const control = new PlayerElementalControl();
+  control.applyIceFreeze(ICE_RULES.freezeDurationSeconds);
+  assert.equal(control.movementLocked, true);
+  assert.equal(control.castingLocked, true);
+  assert.equal(control.freezeRemaining, ICE_RULES.freezeDurationSeconds);
+  control.update(ICE_RULES.freezeDurationSeconds);
+  assert.equal(control.movementLocked, false);
+  assert.equal(control.castingLocked, false);
+  control.reset();
+  assert.equal(control.freezeRemaining, 0);
 });

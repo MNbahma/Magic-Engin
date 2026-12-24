@@ -10,7 +10,7 @@ import { WaveCycle } from '../../domain/enemies/WaveCycle';
 import { EnemyProjectileSystem } from './EnemyProjectileSystem';
 import type { CombatTarget } from '../combat/CombatTarget';
 import { areHostile } from '../../domain/combat/Factions';
-import { wetMovementMultiplier } from '../../domain/magic/ElementalRules';
+import { wetMovementMultiplier, WIND_RULES } from '../../domain/magic/ElementalRules';
 import type { Faction } from '../../domain/combat/Factions';
 
 export type Target = CombatTarget;
@@ -124,15 +124,15 @@ export class EnemySystem {
 
       const action = think(enemy.brain, enemy.kind, distance, dt, stats, {
         hasLineOfSight,
-        canAttack: (squadOrders.get(enemy.id)?.canAttack ?? true) && enemy.stun <= 0,
-        isStunned: enemy.stun > 0,
+        canAttack: (squadOrders.get(enemy.id)?.canAttack ?? true) && enemy.stun <= 0 && enemy.status.frozen <= 0,
+        isStunned: enemy.stun > 0 || enemy.status.frozen > 0,
       });
       const canMove = enemy.status.frozen <= 0 && enemy.stun <= 0 && enemy.root <= 0;
       const wetFactor = wetMovementMultiplier(enemy.status);
       let speed = canMove ? action.move * stats.speed * wetFactor : 0;
       let strafeSpeed = canMove ? action.strafe * stats.speed * 0.65 * wetFactor : 0;
 
-      if (action.attack && enemy.stun <= 0) {
+      if (action.attack && enemy.stun <= 0 && enemy.status.frozen <= 0) {
         if (enemy.kind === 'ranged') {
           if (hasLineOfSight !== false) {
             this.projectiles.spawn(origin, direction, stats.damage, enemy.walker.collider);
@@ -147,14 +147,14 @@ export class EnemySystem {
       }
 
       const knockback = enemy.knockback;
-      if (enemy.push > 0 && !knockback) {
-        speed = -12;
+      if (enemy.push > 0 && !knockback && canMove) {
+        speed = -WIND_RULES.pushSpeed;
         strafeSpeed = 0;
       }
 
       let moveX = direction.x * speed - direction.z * strafeSpeed;
       let moveZ = direction.z * speed + direction.x * strafeSpeed;
-      if (knockback) {
+      if (knockback && canMove) {
         moveX = knockback.x * knockback.speed;
         moveZ = knockback.z * knockback.speed;
       }

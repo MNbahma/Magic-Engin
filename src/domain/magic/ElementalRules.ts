@@ -19,6 +19,18 @@ export const EARTH_RULES = {
   maximumWalls: 8,
 } as const;
 
+export const WIND_RULES = {
+  pushSpeed: 8,
+  pushDurationSeconds: 0.28,
+} as const;
+
+export const SHIELD_RULES = {
+  barrierPoints: 24,
+  maximumBarrierPoints: 40,
+  durationSeconds: 5,
+  allyRadius: 3.5,
+} as const;
+
 export function createWaterKnockback(target: Point2, source: Point2, power = 1): KnockbackImpulse | null {
   if (![target.x, target.z, source.x, source.z, power].every(Number.isFinite) || power <= 0) return null;
   const dx = target.x - source.x;
@@ -35,4 +47,20 @@ export function createWaterKnockback(target: Point2, source: Point2, power = 1):
 
 export function wetMovementMultiplier(status: Pick<Status, 'wet'>): number {
   return status.wet > 0 ? WATER_RULES.wetMovementMultiplier : 1;
+}
+
+
+/** Creates a bounded outward gust impulse for wind hits. */
+export function createWindKnockback(target: Point2, source: Point2, power = 1): KnockbackImpulse | null {
+  if (![target.x, target.z, source.x, source.z, power].every(Number.isFinite) || power <= 0) return null;
+  const dx = target.x - source.x;
+  const dz = target.z - source.z;
+  const distance = Math.hypot(dx, dz);
+  if (distance < 1e-5) return null;
+  return {
+    x: dx / distance,
+    z: dz / distance,
+    speed: WIND_RULES.pushSpeed * Math.min(1.25, power),
+    remaining: WIND_RULES.pushDurationSeconds,
+  };
 }
