@@ -312,3 +312,17 @@ test('wind impulse rejects zero-distance and invalid inputs', () => {
   assert.equal(createWindKnockback({ x: 1, z: 1 }, { x: 1, z: 1 }), null);
   assert.equal(createWindKnockback({ x: Number.NaN, z: 1 }, { x: 0, z: 0 }), null);
 });
+
+
+test('player ice freeze blocks movement and casting until its timer expires', () => {
+  const control = new PlayerElementalControl();
+  control.applyIceFreeze(ICE_RULES.freezeDurationSeconds);
+  assert.equal(control.movementLocked, true);
+  assert.equal(control.castingLocked, true);
+  assert.equal(control.freezeRemaining, ICE_RULES.freezeDurationSeconds);
+  control.update(ICE_RULES.freezeDurationSeconds);
+  assert.equal(control.movementLocked, false);
+  assert.equal(control.castingLocked, false);
+  control.reset();
+  assert.equal(control.freezeRemaining, 0);
+});
