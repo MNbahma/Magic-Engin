@@ -7,6 +7,10 @@ const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), 
 test('pure rule modules stay independent from rendering and physics frameworks', async () => {
   const pureModules = [
     'src/domain/combat/DamageSystem.ts',
+    'src/domain/combat/Factions.ts',
+    'src/domain/combat/StatusEffectLedger.ts',
+    'src/domain/enemies/CorpseLedger.ts',
+    'src/domain/enemies/SummonRules.ts',
     'src/domain/enemies/WaveDirector.ts',
     'src/domain/enemies/enemyAI.ts',
     'src/domain/magic/casting.ts',
@@ -40,7 +44,6 @@ test('enemy and magic runtime systems share a combat contract instead of importi
   assert.match(contract, /export type CombatTarget/);
 });
 
-
 test('presentation and infrastructure do not depend on application or runtime-system implementations', async () => {
   const presentationModules = [
     'src/presentation/actors/WizardModel.ts',
@@ -58,10 +61,6 @@ test('presentation and infrastructure do not depend on application or runtime-sy
   ];
   for (const path of [...presentationModules, ...infrastructureModules]) {
     const source = await read(path);
-    assert.doesNotMatch(
-      source,
-      /from\s+['"][^'"]*(?:application|systems)\//,
-      path,
-    );
+    assert.doesNotMatch(source, /from\s+['"][^'"]*(?:application|systems)\//, path);
   }
 });

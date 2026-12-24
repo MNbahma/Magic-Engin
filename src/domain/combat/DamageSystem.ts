@@ -28,3 +28,21 @@ export function applyHitPointDelta(current: number, maximum: number, amount: num
   const value = Math.min(max, Math.max(0, before - delta));
   return { value, delta: before - value, defeated: before > 0 && value <= 0 };
 }
+
+export interface BarrierDamageResult {
+  barrier: number;
+  absorbed: number;
+  remainingDamage: number;
+}
+
+/** A temporary barrier absorbs incoming damage before health is reduced. */
+export function absorbBarrierDamage(barrier: number, amount: number): BarrierDamageResult {
+  const available = Number.isFinite(barrier) ? Math.max(0, barrier) : 0;
+  const incoming = Number.isFinite(amount) ? Math.max(0, amount) : 0;
+  const absorbed = Math.min(available, incoming);
+  return {
+    barrier: available - absorbed,
+    absorbed,
+    remainingDamage: incoming - absorbed,
+  };
+}
